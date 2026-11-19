@@ -1,5 +1,17 @@
 # Changes
 
+## Unreleased
+
+- CI builds and publishes the examples against ctm-libs 972cae3, the commit
+  the CTM Assessment package ships (H3, L21 of the 26 Oct review): the
+  published examples used ctm-libs `main`, the example build an older commit.
+- `.github/review-dependencies.py` equals the umbrella's copy (L10): review
+  trailers may name ctm-checkers and ctm-stack; the old name ai-feedback is
+  refused.
+- The reference's link to the shared feedback section works again.
+- The CHANGELOG's "Unreleased" entry for the step-3 bootstrap is listed under
+  0.5.0, where the code shipped it.
+
 ## 0.5.0 (CTM Assessment consolidation, phase B3)
 
 - Standalone editors use the shared WebKit clipboard capability guard before
@@ -15,9 +27,6 @@
 - Every exercise offers Copy answer, including when saving is off. Shared
   ctm-libs clipboard and selected-text fallbacks work without Python.
 - Requires the phase B1 ctm-libs store and UI catalogue.
-
-## Unreleased
-
 - `ctm-bootstrap.lua` is ctm-libs' new copy (CTM Assessment consolidation
   step 3): the bootstrap takes options for pyodide-interaktiv 1.9. py-exercise
   passes none, so its messages and behaviour are unchanged.
