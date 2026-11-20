@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- CI builds and publishes the examples against ctm-libs 972cae3, the commit
+- CI builds, tests and publishes the examples against ctm-libs 972cae3, the commit
   the CTM Assessment package ships (H3, L21 of the 26 Oct review): the
   published examples used ctm-libs `main`, the example build an older commit.
 - `.github/review-dependencies.py` equals the umbrella's copy (L10): review
