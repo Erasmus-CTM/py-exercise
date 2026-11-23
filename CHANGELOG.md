@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- The Monaco editor follows the site's light/dark mode (and its live toggle).
+  The theme was fixed to `vs`, which also switched the pyodide-interaktiv
+  editors on the same page to light.
+
 ## 0.5.0 (CTM Assessment consolidation, phase B3)
 
 - Standalone editors use the shared WebKit clipboard capability guard before
