@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- CI builds, tests and publishes the examples against ctm-libs 972cae3, the commit
-  the CTM Assessment package ships (H3, L21 of the 26 Oct review): the
+- CI builds, tests and publishes the examples against ctm-libs e4bb707, the Release 1.0
+  review head (the commit the CTM Assessment package ships) (H3, L21 of the 26 Oct review): the
   published examples used ctm-libs `main`, the example build an older commit.
 - `.github/review-dependencies.py` equals the umbrella's copy (L10): review
   trailers may name ctm-checkers and ctm-stack; the old name ai-feedback is
@@ -11,6 +11,9 @@
 - The reference's link to the shared feedback section works again.
 - The CHANGELOG's "Unreleased" entry for the step-3 bootstrap is listed under
   0.5.0, where the code shipped it.
+- The Monaco editor follows the site's light/dark mode (and its live toggle).
+  The theme was fixed to `vs`, which also switched the pyodide-interaktiv
+  editors on the same page to light.
 
 ## 0.5.0 (CTM Assessment consolidation, phase B3)
 

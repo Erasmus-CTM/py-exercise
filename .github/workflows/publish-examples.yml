@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Erasmus-CTM/ctm-libs
-          ref: ${{ steps.review.outputs['ctm-libs'] || '972cae390b3aa7afd4e66c73bd4db3a33d208746' }}
+          ref: ${{ steps.review.outputs['ctm-libs'] || 'e4bb7076b41263ad142119415d9b849113109959' }}
           path: _ctm-libs-source
       - name: Install ctm-libs (a component build without the CTM Assessment package)
         run: |
