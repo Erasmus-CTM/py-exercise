@@ -11,7 +11,7 @@ permissions:
 
 env:
   # Source-reviewed combined store/assets input; final integration gates remain separate.
-  ASSETS_LIB_REF: 34af5e71defb65f4ff2d686266cc9c2612624fc2
+  ASSETS_LIB_REF: 3916076ca7fd5aa919f0059ff317255925aaf3d3
 
 jobs:
   guards:

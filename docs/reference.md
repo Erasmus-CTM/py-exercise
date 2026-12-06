@@ -70,7 +70,7 @@ py-exercise:
 | `submission` | `false` | Enable submission mode |
 | `submission-key` | `"py-exercise"` | XOR key used to encode results |
 | `lang` | `ctm-assessment: lang`, then `lang`, then `"en"` | UI language (`"en"`, `"de"` or `"nb"`) |
-| `feedback` | `false` | AI feedback for the exercises ([below](#shared-feedback)) |
+| `feedback` | `false` | AI feedback for the exercises ([below](#shared-feedback-integration)) |
 | `stop-after` | `ctm-assessment: stop-after`, then `20` | Seconds before a running check offers **Stop** |
 
 The options combine key by key across `_quarto.yml`, profiles,
