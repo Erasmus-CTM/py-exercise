@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`NOTICE`** (no behaviour change): states that py-exercise stores no vendored or derived third-party file, and names the projects it works next to and where their notices are (ctm-libs: coi-serviceworker MIT; ctm-checkers: the ports of STACK's proof library).
 - CI builds, tests and publishes the examples against ctm-libs 3916076, the Release 1.0
   review head (the commit the CTM Assessment package ships) (H3, L21 of the 26 Oct review): the
   published examples used ctm-libs `main`, the example build an older commit.
