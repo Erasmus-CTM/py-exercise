@@ -253,7 +253,9 @@ class OrdinaryWork(Guarded):
         class Fake:
             LEARNER_SNAPSHOT = True
             def snapshot(self, learner=False):
-                raise TypeError('a bug inside snapshot')
+                if learner:
+                    raise TypeError('a bug inside snapshot')   # a plain snapshot() would work: it must not be tried instead
+                return {}
             def restore(self, state):
                 pass
         sys.modules['_ctm_guard'] = Fake()
