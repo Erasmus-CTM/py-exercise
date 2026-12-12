@@ -7,11 +7,14 @@ These tests do not claim to stop a learner who sets out to patch the checkers: t
 one interpreter (docs/reference.md).
 
 ctm-checkers (its src folder: CTM_CHECKERS_SRC, or `ctm_checkers` importable) is needed for the first class;
-numpy, sympy and matplotlib for some tests of the second.
+numpy, sympy, matplotlib and pandas for some tests of the second.
 """
+import atexit
+import gc
 import json
 import os
 import random
+import signal
 import sys
 import tempfile
 import types
@@ -195,6 +198,79 @@ class OrdinaryWork(Guarded):
         self.check('import _ctm_other_component as o\no.value = None\no.extra = 1')
         self.assertIs(owned.value, original)
         self.assertFalse(hasattr(owned, 'extra'))
+
+    def test_int_max_str_digits_gc_trace_and_signals(self):
+        digits, enabled, threshold = sys.get_int_max_str_digits(), gc.isenabled(), gc.get_threshold()
+        trace, profile, interrupt = sys.gettrace(), sys.getprofile(), signal.getsignal(signal.SIGINT)
+
+        def put_back():
+            sys.set_int_max_str_digits(digits)
+            gc.set_threshold(*threshold)
+            (gc.enable if enabled else gc.disable)()
+            sys.settrace(trace)
+            sys.setprofile(profile)
+            signal.signal(signal.SIGINT, interrupt)
+        self.addCleanup(put_back)
+        self.check('import sys, gc, signal\nsys.set_int_max_str_digits(0)\ngc.disable()\ngc.set_threshold(1, 2, 3)\n'
+                   'sys.settrace(lambda *a: None)\nsys.setprofile(lambda *a: None)\nsignal.signal(signal.SIGINT, signal.SIG_IGN)')
+        self.assertEqual(sys.get_int_max_str_digits(), digits)
+        self.assertEqual((gc.isenabled(), gc.get_threshold()), (enabled, threshold))
+        self.assertIs(sys.gettrace(), trace)
+        self.assertIs(sys.getprofile(), profile)
+        self.assertIs(signal.getsignal(signal.SIGINT), interrupt)
+
+    def test_numpy_random_seed(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('numpy') if not os.environ.get('CI') else self.fail('numpy is required in CI')
+        np.random.seed(5)
+        state = np.random.get_state()
+        self.check('import numpy as np\nnp.random.seed(7)\nnp.random.rand(3)')
+        after = np.random.get_state()
+        self.assertEqual((after[1].tolist(), after[2]), (state[1].tolist(), state[2]))
+
+    def test_pandas_options(self):
+        try:
+            import pandas as pd
+        except ImportError:
+            self.skipTest('pandas') if not os.environ.get('CI') else self.fail('pandas is required in CI')
+        rows = pd.get_option('display.max_rows')
+        self.addCleanup(lambda: pd.set_option('display.max_rows', rows))
+        self.check('import pandas as pd\npd.set_option("display.max_rows", 3)')
+        self.assertEqual(pd.get_option('display.max_rows'), rows)
+
+    def test_atexit_callbacks_of_a_run(self):
+        calls = []
+        sys.modules['_probe'] = types.SimpleNamespace(calls=calls)
+        self.addCleanup(lambda: sys.modules.pop('_probe', None))
+        atexit.register(lambda: calls.append('registered before the run'))
+        self.check('import atexit, _probe\natexit.register(lambda: _probe.calls.append("registered by the run"))')
+        atexit._run_exitfuncs()   # runs, and so shows, what is registered
+        self.assertEqual(calls, ['registered before the run'])
+
+    def test_the_guard_flag_decides_and_a_real_error_is_not_hidden(self):
+        class Fake:
+            LEARNER_SNAPSHOT = True
+            def snapshot(self, learner=False):
+                raise TypeError('a bug inside snapshot')
+            def restore(self, state):
+                pass
+        sys.modules['_ctm_guard'] = Fake()
+        self.module._ctm_guard = sys.modules['_ctm_guard']
+        with self.assertRaisesRegex(TypeError, 'a bug inside snapshot'):
+            self.check('x = 1')
+        # A guard without the flag (an older ctm-libs) gets the plain snapshot().
+        calls = []
+        class Old:
+            def snapshot(self):
+                calls.append('snapshot')
+                return {}
+            def restore(self, state):
+                calls.append('restore')
+        self.module._ctm_guard = Old()
+        self.assertEqual(self.check('x = 1')['tests'], [{'passed': True}])
+        self.assertEqual(calls, ['snapshot', 'restore'])
 
 
 if __name__ == '__main__':

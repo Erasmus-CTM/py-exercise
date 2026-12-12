@@ -296,25 +296,32 @@ in a private module (`_ctm_py_exercise`), not in the namespace the interactive
 cells share. The program runs in the page's one Python interpreter, the one
 that also grades math-exercise and the drag-and-drop checks, and a check puts
 back what ordinary work changes in it, so that normal work in one exercise has
-no effect on another (ctm-libs' `_ctm_guard`, about 2 ms per check):
+no effect on another (ctm-libs' `_ctm_guard`, about 2 to 4 ms per check):
 
 - `builtins` (including a patched `input`), `sys.stdout`/`stdin`/`stderr`, the
   display and exception hooks, the recursion limit, `sys.path`, `sys.argv`,
-  `sys.tracebacklimit`, `os.environ`;
+  `sys.tracebacklimit`, `sys.set_int_max_str_digits`, `os.environ`;
 - the working directory and the files in it: files and folders the program
   created are removed, files it changed or deleted (including a file the page
-  provided) are written back (up to 2000 files of up to 8 MiB);
+  provided) are written back (up to 2000 entries and 32 MiB in the folder, 8 MiB
+  per file; above that the files are not kept, and the guard records it);
 - the learner's own modules in `sys.modules` (a `helper.py` it wrote and
   imported, or a module it made by hand); imported standard packages stay cached;
 - the attributes of CTM's own modules (the checkers, this module), of `math`
-  and `cmath`, the state of `random` and the warning filters;
-- if already imported (the guard imports nothing): numpy's error state and print
-  options, matplotlib's open figures and `rcParams`, sympy's printing settings,
-  the `decimal` context and the root logger.
+  and `cmath`, the state of `random`, the warning filters, the gc settings, the
+  trace and profile functions, the handlers of SIGINT and the other common signals,
+  and what the program registered with `atexit.register`;
+- if already imported (the guard imports nothing): numpy's error state, print
+  options and legacy random state (`np.random.seed`), pandas' options, matplotlib's
+  open figures and `rcParams`, sympy's printing settings, the `decimal` context and
+  the root logger.
+
+The attributes of the other standard modules (`json`, `string`, `time`, ...) are
+not restored.
 
 `sys.exit()` in learner code or tests is reported, not raised.
 
-This protects against accidents and simple tampering, **not against a
+This protects against accidents, **not against a
 determined learner**. Learner code and the checkers share one interpreter, so
 code that sets out to patch a checker, the tests, or the guard itself can make
 the checks of the page report "Correct". The tests also run beside the

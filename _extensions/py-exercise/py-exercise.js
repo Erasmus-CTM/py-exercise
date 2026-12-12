@@ -103,11 +103,11 @@
   // changes there (builtins, streams, sys.argv, os.environ, the working folder
   // and its files, the learner's own modules, the attributes of CTM's modules,
   // math, random, ...) is restored afterwards (_ctm_guard, ctm-libs'
-  // runtime/pyodide-runtime.js). That guards against accidents and simple
-  // tampering only: learner code that sets out to patch a checker, the tests
-  // or the guard shares the interpreter and can make every check on the page
-  // report "correct", and it can always fool its own tests. A result is the
-  // learner's self-check, not evidence.
+  // runtime/pyodide-runtime.js). That guards against accidents only: learner
+  // code that sets out to patch a checker, the tests or the guard shares the
+  // interpreter and can make every check on the page report "correct", and it
+  // can always fool its own tests. A result is the learner's self-check, not
+  // evidence.
   // ---------------------------------------------------------------------------
   var PY_MODULE = '_ctm_py_exercise';
   var MODULE_PY = [
@@ -239,10 +239,8 @@
     "    results = {\"student_error\": None, \"stdout\": \"\", \"tests\": []}",
     "    state = None",
     "    if _ctm_guard:",
-    "        try:",
-    "            state = _ctm_guard.snapshot(True)  # a run of learner code: the guard restores more",
-    "        except TypeError:  # a ctm-libs without that argument",
-    "            state = _ctm_guard.snapshot()",
+    "        # A run of learner code: the guard restores more (a ctm-libs without that form has no flag)",
+    "        state = _ctm_guard.snapshot(True) if getattr(_ctm_guard, \"LEARNER_SNAPSHOT\", False) else _ctm_guard.snapshot()",
     "    buffer = _BoundedOutput()",
     "    stdout = _sys.stdout",
     "    images = []",
