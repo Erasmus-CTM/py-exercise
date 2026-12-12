@@ -31,6 +31,17 @@ jobs:
           # py-exercise stops without the CTM Assessment package unless the
           # build says it is a component development build.
           echo "CTM_COMPONENT_DEV=1" >> "$GITHUB_ENV"
+      - name: Fetch ctm-checkers (the checks a page grades with, for the tests of normal work)
+        uses: actions/checkout@v7
+        with:
+          repository: Erasmus-CTM/ctm-checkers
+          ref: ${{ steps.review.outputs['ctm-checkers'] || '4090d6568bf97899c893813f12c9e13b27981465' }}
+          path: _ctm-checkers-source
+      - name: Install the Python packages the tests of normal work use
+        run: |
+          python -m pip install sympy numpy matplotlib
+          echo "CTM_CHECKERS_SRC=$GITHUB_WORKSPACE/_ctm-checkers-source/src" >> "$GITHUB_ENV"
+          test -d _ctm-checkers-source/src/ctm_checkers
       - name: Test the published example requirements
         run: python -m unittest discover -s tests
       - uses: actions/setup-node@v7

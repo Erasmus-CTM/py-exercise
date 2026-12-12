@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The documentation and the code comment no longer promise that a learner's code cannot change what the page
+  grades: learner code shares the interpreter with the checkers, so a verdict is the learner's self-check, never
+  evidence. For exams use pyodide-interaktiv as the IDE (reference, "What learner code can change").
+- Normal work in one exercise has no effect on another: a run of learner code now goes through ctm-libs'
+  `_ctm_guard.snapshot(true)`, which also puts back the attributes of the CTM modules, `math`, `cmath`, `random`,
+  the warning filters, the working folder's files, the learner's own modules, `sys.argv`, `os.environ`, and, if
+  already imported, numpy, matplotlib, sympy, the decimal context and the root logger. With an older ctm-libs it
+  falls back to `snapshot()`. It costs about 2 ms per run. New tests (`tests/test_normal_work.py`) need
+  ctm-checkers (`CTM_CHECKERS_SRC`), sympy, numpy and matplotlib; the CI workflow provides them.
 - CI builds, tests and publishes the examples against ctm-libs 3916076, the Release 1.0
   review head (the commit the CTM Assessment package ships) (H3, L21 of the 26 Oct review): the
   published examples used ctm-libs `main`, the example build an older commit.
