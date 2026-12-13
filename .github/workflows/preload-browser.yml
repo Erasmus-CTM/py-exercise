@@ -39,6 +39,8 @@ jobs:
           sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           npx playwright install --with-deps chromium
       - name: Prepare Quarto's caches
-        run: printf -- '---\ntitle: ready\n---\n\nReady.\n' > "$RUNNER_TEMP/ready.qmd" && quarto render "$RUNNER_TEMP/ready.qmd" --to html
+        run: |
+          printf -- '---\ntitle: ready\n---\n\nReady.\n' > "$RUNNER_TEMP/ready.qmd"
+          quarto render "$RUNNER_TEMP/ready.qmd" --to html
       - name: Packages per page
         run: node tests/browser/preload.mjs
