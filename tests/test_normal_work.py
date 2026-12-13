@@ -179,6 +179,13 @@ class OrdinaryWork(Guarded):
         self.check('import math, cmath\nmath.pi = 3\ncmath.e = 0')
         self.assertEqual((math.pi, cmath.e), (pi, e))
 
+    def test_the_random_stream_of_the_page_goes_on_after_a_run(self):
+        random.seed(42)
+        expected = random.Random(42)
+        self.assertEqual(random.random(), expected.random())
+        self.check('import random\nrandom.seed(1)\nrandom.random()')
+        self.assertEqual(random.random(), expected.random())
+
     def test_random_is_not_replayed_and_a_seed_does_not_leak(self):
         # Not put back to the state from before the run (every Run would print the same numbers): seeded
         # from the system again after each run. colorsys carries the numbers out (it is not restored).
@@ -244,9 +251,10 @@ class OrdinaryWork(Guarded):
             self.check('import colorsys, numpy as np\ncolorsys.DRAWN.append(float(np.random.rand()))')
         self.assertEqual(len(set(colorsys.DRAWN)), 3, colorsys.DRAWN)
         np.random.seed(5)
-        expected = np.random.RandomState(7).rand()
-        self.check('import numpy as np\nnp.random.seed(7)')
-        self.assertNotEqual(np.random.rand(), expected)
+        page_stream = np.random.RandomState(5)
+        self.assertEqual(np.random.rand(), page_stream.rand())
+        self.check('import numpy as np\nnp.random.seed(7)\nnp.random.rand(3)')
+        self.assertEqual(np.random.rand(), page_stream.rand(), "the page's own stream goes on after a run")
 
     def test_pandas_options(self):
         try:

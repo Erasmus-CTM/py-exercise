@@ -316,9 +316,10 @@ no effect on another (ctm-libs' `_ctm_guard`, about 2 to 6 ms per run, about 30 
   open figures and `rcParams`, sympy's printing settings, the `decimal` context and
   the root logger.
 
-`random` and numpy's legacy generator are seeded from the system again after a
-run, not put back to the state from before it: a `random.seed(1)` in one run does
-not reach the next, and consecutive runs print different "random" numbers.
+`random` and numpy's legacy generator start each run from a fresh seed from the
+system and get the page's own state back afterwards: a `random.seed(1)` in one run
+reaches neither the next run nor the page, and consecutive runs print different
+"random" numbers.
 
 The attributes of the other standard modules (`json`, `string`, `time`, ...) are
 not restored.
