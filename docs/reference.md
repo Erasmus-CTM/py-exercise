@@ -296,7 +296,7 @@ in a private module (`_ctm_py_exercise`), not in the namespace the interactive
 cells share. The program runs in the page's one Python interpreter, the one
 that also grades math-exercise and the drag-and-drop checks, and a check puts
 back what ordinary work changes in it, so that normal work in one exercise has
-no effect on another (ctm-libs' `_ctm_guard`, about 2 to 4 ms per check):
+no effect on another (ctm-libs' `_ctm_guard`, about 2 to 6 ms per run, about 30 ms once per page):
 
 - `builtins` (including a patched `input`), `sys.stdout`/`stdin`/`stderr`, the
   display and exception hooks, the recursion limit, `sys.path`, `sys.argv`,
@@ -308,13 +308,17 @@ no effect on another (ctm-libs' `_ctm_guard`, about 2 to 4 ms per check):
 - the learner's own modules in `sys.modules` (a `helper.py` it wrote and
   imported, or a module it made by hand); imported standard packages stay cached;
 - the attributes of CTM's own modules (the checkers, this module), of `math`
-  and `cmath`, the state of `random`, the warning filters, the gc settings, the
+  and `cmath`, the warning filters, the gc settings, the
   trace and profile functions, the handlers of SIGINT and the other common signals,
   and what the program registered with `atexit.register`;
 - if already imported (the guard imports nothing): numpy's error state, print
-  options and legacy random state (`np.random.seed`), pandas' options, matplotlib's
+  options, pandas' options, matplotlib's
   open figures and `rcParams`, sympy's printing settings, the `decimal` context and
   the root logger.
+
+`random` and numpy's legacy generator are seeded from the system again after a
+run, not put back to the state from before it: a `random.seed(1)` in one run does
+not reach the next, and consecutive runs print different "random" numbers.
 
 The attributes of the other standard modules (`json`, `string`, `time`, ...) are
 not restored.

@@ -77,8 +77,6 @@ class Guarded(unittest.TestCase):
 @unittest.skipUnless(HAVE_CHECKERS or os.environ.get('CI'), REQUIRED)
 class AnExerciseDoesNotChangeTheOthers(Guarded):
     def test_math_and_checkers_and_random_changed_by_one_exercise(self):
-        random.seed(7)
-        drawn = random.getstate()
         import math
         pi = math.pi
         self.assertEqual(grade('math_exercise.check', MATH_WRONG)['status'], 'wrong')
@@ -94,7 +92,7 @@ class AnExerciseDoesNotChangeTheOthers(Guarded):
         self.assertEqual([t['passed'] for t in result['tests']], [True, True])
         # What the page's other checks see afterwards.
         self.assertEqual(math.pi, pi)
-        self.assertEqual(random.getstate(), drawn)
+        self.assertNotEqual(random.Random(1).random(), random.random(), 'the seed of the exercise does not reach the page')
         self.assertEqual(grade('math_exercise.check', MATH_WRONG)['status'], 'wrong')
         self.assertEqual(grade('parsons.check', ARRANGEMENT)['status'], 'wrong')
         self.assertEqual(grade('math_exercise.check', {**MATH_WRONG, 'student': '2*x'})['status'], 'correct')
@@ -174,13 +172,27 @@ class OrdinaryWork(Guarded):
         Path('helpers.py').write_text('X = 2\n')
         self.assertEqual(self.check('import helpers\nassert helpers.X == 2', 'assert helpers.X == 2')['tests'], [{'passed': True}])
 
-    def test_math_cmath_and_random(self):
+    def test_math_cmath(self):
         import cmath
         import math
-        random.seed(3)
-        state, pi, e = random.getstate(), math.pi, cmath.e
-        self.check('import math, cmath, random\nmath.pi = 3\ncmath.e = 0\nrandom.seed(1)')
-        self.assertEqual((math.pi, cmath.e, random.getstate()), (pi, e, state))
+        pi, e = math.pi, cmath.e
+        self.check('import math, cmath\nmath.pi = 3\ncmath.e = 0')
+        self.assertEqual((math.pi, cmath.e), (pi, e))
+
+    def test_random_is_not_replayed_and_a_seed_does_not_leak(self):
+        # Not put back to the state from before the run (every Run would print the same numbers): seeded
+        # from the system again after each run. colorsys carries the numbers out (it is not restored).
+        import colorsys
+        colorsys.DRAWN = []
+        self.addCleanup(lambda: delattr(colorsys, 'DRAWN'))
+        for _ in range(3):
+            self.check('import colorsys, random\ncolorsys.DRAWN.append(random.randint(1, 10 ** 9))')
+        self.assertEqual(len(set(colorsys.DRAWN)), 3, colorsys.DRAWN)
+        colorsys.DRAWN = []
+        for _ in range(3):
+            self.check('import random\nrandom.seed(1)')
+            self.check('import colorsys, random\ncolorsys.DRAWN.append(random.random())')
+        self.assertEqual(len(set(colorsys.DRAWN)), 3, colorsys.DRAWN)
 
     def test_warning_filters_and_traceback_limit(self):
         import warnings
@@ -224,11 +236,17 @@ class OrdinaryWork(Guarded):
             import numpy as np
         except ImportError:
             self.skipTest('numpy') if not os.environ.get('CI') else self.fail('numpy is required in CI')
+        import colorsys
+        colorsys.DRAWN = []
+        self.addCleanup(lambda: delattr(colorsys, 'DRAWN'))
+        for _ in range(3):
+            self.check('import numpy as np\nnp.random.seed(7)')
+            self.check('import colorsys, numpy as np\ncolorsys.DRAWN.append(float(np.random.rand()))')
+        self.assertEqual(len(set(colorsys.DRAWN)), 3, colorsys.DRAWN)
         np.random.seed(5)
-        state = np.random.get_state()
-        self.check('import numpy as np\nnp.random.seed(7)\nnp.random.rand(3)')
-        after = np.random.get_state()
-        self.assertEqual((after[1].tolist(), after[2]), (state[1].tolist(), state[2]))
+        expected = np.random.RandomState(7).rand()
+        self.check('import numpy as np\nnp.random.seed(7)')
+        self.assertNotEqual(np.random.rand(), expected)
 
     def test_pandas_options(self):
         try:

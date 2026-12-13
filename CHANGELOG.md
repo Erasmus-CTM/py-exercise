@@ -9,10 +9,10 @@
   `_ctm_guard.snapshot(True)`, which also puts back the attributes of the CTM modules, `math`, `cmath`, `random`,
   the warning filters, the working folder's files, the learner's own modules, `sys.argv`, `os.environ`,
   `sys.set_int_max_str_digits`, the gc settings, the trace and profile functions, the signal handlers and what the run
-  registered with `atexit.register`, and, if already imported, numpy (also `np.random.seed`), pandas' options,
+  registered with `atexit.register`, and, if already imported, numpy (`random` and `np.random` are seeded from the system again, so a run's seed does not leak and consecutive runs differ), pandas' options,
   matplotlib, sympy, the decimal context and the root logger. The guard says that it has this form
   (`_ctm_guard.LEARNER_SNAPSHOT`); with an older ctm-libs without the flag `run()` uses `snapshot()`, and an error
-  inside the guard is no longer taken for that. It costs about 2 to 4 ms per run. The tests
+  inside the guard is no longer taken for that. It costs about 5.5 ms per run with numpy, sympy, matplotlib and pandas loaded (about 2 ms without), and about 30 ms once per page. The tests
   (`tests/test_normal_work.py`, 17) need ctm-checkers (`CTM_CHECKERS_SRC`), sympy, numpy, matplotlib and pandas; the CI
   workflow provides them.
 - CI builds, tests and publishes the examples against ctm-libs 3916076, the Release 1.0
