@@ -1,0 +1,44 @@
+name: Packages per page (browser)
+# The Python packages an exercise imports arrive in the page's start stage, before the first Check:
+# real pages in Chromium with real Pyodide (tests/browser/preload.mjs). The ctm-libs is the one the
+# head commit's CTM-Review-Refs trailer names, else the pinned one (a ctm-libs without the page's
+# package list, API level 4, skips the test).
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  preload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Select explicit review dependencies (main keeps normal defaults)
+        id: review
+        env:
+          REVIEW_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/review-dependencies.py
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.8.27'
+      - name: Fetch ctm-libs, the library of CTM Assessment
+        uses: actions/checkout@v7
+        with:
+          repository: Erasmus-CTM/ctm-libs
+          ref: ${{ steps.review.outputs['ctm-libs'] || '996fb55715c3c02cbd17162062182ea977427d49' }}
+          path: _ctm-libs-source
+      - run: echo "CTM_LIBS_EXTENSION=$GITHUB_WORKSPACE/_ctm-libs-source/_extensions/ctm-libs" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm install --no-save --ignore-scripts playwright@1.55.1
+      - name: Install chromium with the mainline mirror fix
+        timeout-minutes: 10
+        run: |
+          sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          npx playwright install --with-deps chromium
+      - name: Prepare Quarto's caches
+        run: printf -- '---\ntitle: ready\n---\n\nReady.\n' > "$RUNNER_TEMP/ready.qmd" && quarto render "$RUNNER_TEMP/ready.qmd" --to html
+      - name: Packages per page
+        run: node tests/browser/preload.mjs

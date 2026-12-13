@@ -222,3 +222,21 @@ test('source revisions include effective grading restrictions but exclude page p
     assert.equal(hashes.feedback,hashes.base,'feedback settings are not grading rules');
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+// The page's package list (ctm-libs API level 4, ctm.python): the starter code and the tests of every exercise.
+const pageList = html => { const m = html.match(/<script type="application\/json" id="ctm-python-preload">([^<]*)<\/script>/); return m ? JSON.parse(m[1]).packages : null; };
+const block = (code, tests) => '```{py-exercise}\n#| label: e' + Math.abs(code.length * 31 + tests.length) + '\n' + code + '\n## TESTS ##\n' + tests + '\n```\n';
+const hasPageList = (() => { try { return fs.existsSync(path.join(require('./helpers/ctm-libs.cjs').ctmLibs || '', 'lua/python.lua')); } catch { return false; } })();
+const skipList = skip || (!hasPageList && 'a ctm-libs with the page package list (API level 4) is needed');
+
+test('the page lists the packages that the starter code and the tests of its exercises import', { skip: skipList }, () => {
+  const r = render('', block('import numpy as np\ndef f():\n    return 1', 'assert f() == 1') + '\n' + block('def g():\n    return 2', 'from scipy import stats\nimport json\nassert g() == 2'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(pageList(r.html), ['numpy', 'scipy']);
+});
+
+test('an exercise that imports nothing outside the standard library adds no list', { skip: skipList }, () => {
+  const r = render('', block('import json\ndef f():\n    return 1', 'assert f() == 1'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(pageList(r.html), null);
+});
