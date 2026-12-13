@@ -98,9 +98,16 @@
   // Python: the checker, runner and encoder live in a private module
   // (_ctm_py_exercise), not in the interpreter's global namespace, which
   // pyodide-interaktiv cells use like a notebook. Every check runs the
-  // learner's code in a fresh namespace; interpreter state it changes
-  // (builtins, sys.stdout, recursion limit, ...) is restored afterwards
-  // (_ctm_guard, ctm-libs' runtime/pyodide-runtime.js).
+  // learner's code in a fresh namespace, in the page's one interpreter, which
+  // also grades math-exercise and the drag-and-drop checks. What ordinary work
+  // changes there (builtins, streams, sys.argv, os.environ, the working folder
+  // and its files, the learner's own modules, the attributes of CTM's modules,
+  // math, random, ...) is restored afterwards (_ctm_guard, ctm-libs'
+  // runtime/pyodide-runtime.js). That guards against accidents only: learner
+  // code that sets out to patch a checker, the tests or the guard shares the
+  // interpreter and can make every check on the page report "correct", and it
+  // can always fool its own tests. A result is the learner's self-check, not
+  // evidence.
   // ---------------------------------------------------------------------------
   var PY_MODULE = '_ctm_py_exercise';
   var MODULE_PY = [
@@ -230,7 +237,10 @@
     "def run(code, tests, messages):",
     "    namespace = {}  # as before 0.3: __name__ is not \"__main__\", so main() blocks do not run",
     "    results = {\"student_error\": None, \"stdout\": \"\", \"tests\": []}",
-    "    state = _ctm_guard.snapshot() if _ctm_guard else None",
+    "    state = None",
+    "    if _ctm_guard:",
+    "        # A run of learner code: the guard restores more (a ctm-libs without that form has no flag)",
+    "        state = _ctm_guard.snapshot(True) if getattr(_ctm_guard, \"LEARNER_SNAPSHOT\", False) else _ctm_guard.snapshot()",
     "    buffer = _BoundedOutput()",
     "    stdout = _sys.stdout",
     "    images = []",

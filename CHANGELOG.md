@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The documentation and the code comment no longer promise that a learner's code cannot change what the page
+  grades: learner code shares the interpreter with the checkers, so a verdict is the learner's self-check, never
+  evidence. For exams use pyodide-interaktiv as the IDE (reference, "What learner code can change").
+- Normal work in one exercise has no effect on another: a run of learner code now goes through ctm-libs'
+  `_ctm_guard.snapshot(True)`, which also puts back the attributes of the CTM modules, `math`, `cmath`, `random`,
+  the warning filters, the working folder's files, the learner's own modules, `sys.argv`, `os.environ`,
+  `sys.set_int_max_str_digits`, the gc settings, the trace and profile functions, the signal handlers and what the run
+  registered with `atexit.register`, and, if already imported, numpy (`random` and `np.random` start each run from a fresh seed and the page's own stream is put back, so a run's seed does not leak and consecutive runs differ), pandas' options,
+  matplotlib, sympy, the decimal context and the root logger. The guard says that it has this form
+  (`_ctm_guard.LEARNER_SNAPSHOT`); with an older ctm-libs without the flag `run()` uses `snapshot()`, and an error
+  inside the guard is no longer taken for that. It costs about 5.5 ms per run with numpy, sympy, matplotlib and pandas loaded (about 2 ms without), and about 30 ms once per page. The tests
+  (`tests/test_normal_work.py`, 19) need ctm-checkers (`CTM_CHECKERS_SRC`), sympy, numpy, matplotlib and pandas; the CI
+  workflow provides them. The review builds against the head of ctm-libs#72 (the guard, merged with ctm-libs main and its
+  equivalence reasoning input), named in the head commit's `CTM-Review-Refs`.
 - CI builds, tests and publishes the examples against ctm-libs 3916076, the Release 1.0
   review head (the commit the CTM Assessment package ships) (H3, L21 of the 26 Oct review): the
   published examples used ctm-libs `main`, the example build an older commit.
