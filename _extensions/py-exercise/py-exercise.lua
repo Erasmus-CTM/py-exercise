@@ -254,6 +254,12 @@ local function CodeBlock(el)
   elseif ctm.assets.mode() == "local" then
     ctm.fail("py-exercise: local asset builds require the CTM Assessment author-import collector. Update CTM Assessment: " .. INSTALL)
   end
+  -- The page's Python packages (ctm-libs API 4 and later): what the exercise's starter code and
+  -- its tests import is loaded in the page's start stage, before the first Check. An older
+  -- ctm-libs has no list; Check then loads the packages as before.
+  if ctm.api >= 4 then
+    ctm.python.add({source = starter .. "\n" .. tests, origin = "py-exercise:" .. (opts["label"] or divId)})
+  end
   -- Asked for, feedback needs the task, also in a build without AI feedback
   -- (both builds fail alike).
   if feedbackWanted and (not opts["task"] or opts["task"] == "") then

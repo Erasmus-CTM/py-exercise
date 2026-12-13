@@ -272,7 +272,7 @@ assert fib(10) == 55, "fib(10) should return 55"
 
 | Dependency | Purpose |
 |---|---|
-| Pyodide 0.28.3 (CDN) | Loaded automatically through CTM Assessment's shared runtime (ctm-libs); one runtime per page, shared with math-exercise and pyodide-interaktiv. A load that does not finish within 180 s shows a message, and the next **Check** tries again. |
+| Pyodide 0.28.3 (CDN) | Loaded automatically through CTM Assessment's shared runtime (ctm-libs); one runtime per page, shared with math-exercise and pyodide-interaktiv. The Pyodide packages that the starter code and the tests of the page's exercises import (numpy, scipy, ...) load in the page's start stage, before the first **Check**, once for the whole page (ctm-libs lists them when the page is rendered); a package the list missed loads at **Check**. A load that does not finish within 180 s shows a message, and the next **Check** tries again. |
 | Monaco Editor 0.46 (CDN) | Loaded automatically; if it takes longer than 60 s a message appears, replaced by the editors if they still arrive. |
 
 ### Tests

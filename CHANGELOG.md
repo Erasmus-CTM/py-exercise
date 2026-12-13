@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The packages an exercise imports arrive in the page's start stage, before the first Check.** Each exercise adds its starter
+  code and its tests to the page's one list of Python packages (ctm-libs API level 4, `ctm.python`); the shared Python worker loads
+  the list, with dependencies, in its background stage, once for the whole page (together with what pyodide-interaktiv and
+  math-exercise on the page ask for). On a page that also has pyodide-interaktiv cells, only that extension's own packages are in the
+  start stage (its Run never waits for an exercise's packages); the rest of the list follows in the background, and a Check that needs a
+  package that is on its way takes part in that download (every byte once). Check still resolves the learner's imports (`loadPackagesFromImports`) as the fallback for
+  a package the list missed, and an older ctm-libs without the list works as before. The text of the code is read, not
+  its syntax tree: an import in a comment counts. Test: `tests/browser/preload.mjs` (Chromium with real Pyodide).
 - The documentation and the code comment no longer promise that a learner's code cannot change what the page
   grades: learner code shares the interpreter with the checkers, so a verdict is the learner's self-check, never
   evidence. For exams use pyodide-interaktiv as the IDE (reference, "What learner code can change").
