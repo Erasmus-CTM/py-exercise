@@ -272,7 +272,7 @@ assert fib(10) == 55, "fib(10) should return 55"
 
 | Dependency | Purpose |
 |---|---|
-| Pyodide 0.28.3 (CDN) | Loaded automatically through CTM Assessment's shared runtime (ctm-libs); one runtime per page, shared with math-exercise and pyodide-interaktiv. A load that does not finish within 180 s shows a message, and the next **Check** tries again. |
+| Pyodide 0.28.3 (CDN) | Loaded automatically through CTM Assessment's shared runtime (ctm-libs); one runtime per page, shared with math-exercise and pyodide-interaktiv. The Pyodide packages that the starter code and the tests of the page's exercises import (numpy, scipy, ...) load in the page's start stage, before the first **Check**, once for the whole page (ctm-libs lists them when the page is rendered); a package the list missed loads at **Check**. A load that does not finish within 180 s shows a message, and the next **Check** tries again. |
 | Monaco Editor 0.46 (CDN) | Loaded automatically; if it takes longer than 60 s a message appears, replaced by the editors if they still arrive. |
 
 ### Tests
@@ -291,17 +291,54 @@ task renders the example and then tests.
 ### What learner code can change
 
 Each **Check** runs the learner's program in a fresh namespace, so nothing
-from an earlier check or from interactive Pyodide cells leaks in, and the
-checker's own code lives in a private module (`_ctm_py_exercise`), not in the
-namespace the interactive cells share. Interpreter state the program changes
-(`builtins`, `sys.stdout`/`stdin`/`stderr`, the recursion limit, `sys.path`,
-the working directory, the CTM modules in `sys.modules`) is restored after
-the check, so one exercise cannot break another or a mathematics exercise on
-the page. `sys.exit()` in learner code or tests is reported, not raised.
+from an earlier check leaks in through names, and the checker's own code lives
+in a private module (`_ctm_py_exercise`), not in the namespace the interactive
+cells share. The program runs in the page's one Python interpreter, the one
+that also grades math-exercise and the drag-and-drop checks, and a check puts
+back what ordinary work changes in it, so that normal work in one exercise has
+no effect on another (ctm-libs' `_ctm_guard`, about 2 to 6 ms per run, about 30 ms once per page):
+
+- `builtins` (including a patched `input`), `sys.stdout`/`stdin`/`stderr`, the
+  display and exception hooks, the recursion limit, `sys.path`, `sys.argv`,
+  `sys.tracebacklimit`, `sys.set_int_max_str_digits`, `os.environ`;
+- the working directory and the files in it: files and folders the program
+  created are removed, files it changed or deleted (including a file the page
+  provided) are written back (up to 2000 entries and 32 MiB in the folder, 8 MiB
+  per file; above that the files are not kept, and the guard records it);
+- the learner's own modules in `sys.modules` (a `helper.py` it wrote and
+  imported, or a module it made by hand); imported standard packages stay cached;
+- the attributes of CTM's own modules (the checkers, this module), of `math`
+  and `cmath`, the warning filters, the gc settings, the
+  trace and profile functions, the handlers of SIGINT and the other common signals,
+  and what the program registered with `atexit.register`;
+- if already imported (the guard imports nothing): numpy's error state, print
+  options, pandas' options, matplotlib's
+  open figures and `rcParams`, sympy's printing settings, the `decimal` context and
+  the root logger.
+
+`random` and numpy's legacy generator start each run from a fresh seed from the
+system and get the page's own state back afterwards: a `random.seed(1)` in one run
+reaches neither the next run nor the page, and consecutive runs print different
+"random" numbers.
+
+The attributes of the other standard modules (`json`, `string`, `time`, ...) are
+not restored.
+
+`sys.exit()` in learner code or tests is reported, not raised.
+
+This protects against accidents, **not against a
+determined learner**. Learner code and the checkers share one interpreter, so
+code that sets out to patch a checker, the tests, or the guard itself can make
+the checks of the page report "Correct". The tests also run beside the
+learner's code, so the learner can always fool their own tests. A result of
+py-exercise (also the one in an export) is therefore a self-check by the
+learner, never evidence of what the learner can do. A full reload of the page
+starts a fresh interpreter; the saved answers and results stay in the browser's
+storage and are shown again.
 
 Grading happens in the learner's browser: the tests are part of the page and a
 determined learner can read them or fake a result. Use it for practice, not
-for high-stakes assessment. A program that never ends (an endless loop) cannot
+for assessment or exams; for exams use pyodide-interaktiv as the IDE. A program that never ends (an endless loop) cannot
 be interrupted when Python runs on the page itself; the page has to be
 reloaded. When pyodide-interaktiv is on the page, Python runs in a worker: a
 check that runs longer than 20 s offers **Stop**, which restarts Python for the

@@ -1,7 +1,8 @@
 py-exercise: notices of derived and vendored material
 =====================================================
 
-py-exercise is licensed AGPL-3.0-or-later (LICENSE).
+py-exercise is licensed AGPL-3.0-or-later (LICENSE; the same text is in
+_extensions/py-exercise/LICENSE, because `quarto add` copies only that folder).
 
 Vendored third-party files: none. This repository stores no third-party
 script, stylesheet, font, image or data set (the extension folder
