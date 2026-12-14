@@ -10,3 +10,7 @@ Developed by the **CTM team** as part of the Erasmus+ project
 ## License
 
 This project is licensed under the [GNU Affero General Public License v3.0](../LICENSE).
+
+## Third-party material
+
+[`NOTICE`](../NOTICE) states what this repository takes from other projects (nothing is vendored) and where the notices of the projects it works with are kept.

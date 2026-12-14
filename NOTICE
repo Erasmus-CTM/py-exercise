@@ -1,0 +1,21 @@
+py-exercise: notices of derived and vendored material
+=====================================================
+
+py-exercise is licensed AGPL-3.0-or-later (LICENSE; the same text is in
+_extensions/py-exercise/LICENSE, because `quarto add` copies only that folder).
+
+Vendored third-party files: none. This repository stores no third-party
+script, stylesheet, font, image or data set (the extension folder
+_extensions/py-exercise/ holds the project's own files only), and it holds no
+copy of ctm-libs. A site that installs py-exercise next to ctm-libs or the CTM
+Assessment package carries their files, and their notices come with them (ctm-libs:
+coi-serviceworker.js, MIT, Copyright (c) 2021 Guido Zuidhof; Sortable.js, MIT; the
+bundled packages of its Anthropic SDK build). Each NOTICE lists the upstream file,
+copyright line, licence and pinned commit.
+
+Derived files: none. py-exercise works next to pyodide-interaktiv (a fork of
+coatless-quarto/pyodide) and reuses its Pyodide runtime when the page has one
+(py-exercise.js, py-exercise.lua); it takes no file from either.
+
+The examples (example*.qmd, examples/) are written by the CTM team under the
+project licence. decode.py is the CTM team's.

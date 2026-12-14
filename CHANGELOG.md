@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`NOTICE`** (no behaviour change): states that py-exercise stores no vendored or derived third-party file, and names the projects it works next to and where their notices are (ctm-libs: coi-serviceworker MIT; ctm-checkers: the ports of STACK's proof library).
+  Review fix: `_extensions/py-exercise/LICENSE` carries the AGPL-3.0-or-later text (NOTICE pointed to the repository's file, which `quarto add` does not copy); `tests/notice.test.cjs` checks it.
+
 - **The packages an exercise imports arrive in the page's start stage, before the first Check.** Each exercise adds its starter
   code and its tests to the page's one list of Python packages (ctm-libs API level 4, `ctm.python`); the shared Python worker loads
   the list, with dependencies, in its background stage, once for the whole page (together with what pyodide-interaktiv and
