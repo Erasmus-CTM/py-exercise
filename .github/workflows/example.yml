@@ -46,7 +46,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install the Python packages the tests of normal work use
         run: |
-          python -m pip install sympy numpy matplotlib pandas
+          python -m pip install sympy numpy matplotlib pandas 'PyYAML>=6'
           echo "CTM_CHECKERS_SRC=$GITHUB_WORKSPACE/_ctm-checkers-source/src" >> "$GITHUB_ENV"
           test -d _ctm-checkers-source/src/ctm_checkers
       - name: Test the published example requirements
