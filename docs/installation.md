@@ -10,7 +10,7 @@ the Python extensions at versions tested together. Install and list only the
 package:
 
 ```bash
-quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz
+quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip
 ```
 
 ```yaml
