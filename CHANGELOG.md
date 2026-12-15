@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). The workflows `example.yml`, `publish-examples.yml` and `preload-browser.yml` no longer carry default
+  commits of ctm-libs and ctm-checkers: they check out `main`, and a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. Each run logs the commits it
+  resolved in its step summary ("Dependency commits"). The reviewed ctm-libs input of `assets-guards.yml` (`ASSETS_LIB_REF`) is unchanged. `tests/ci-follow-main.test.cjs` keeps this in step.
 - **`NOTICE`** (no behaviour change): states that py-exercise stores no vendored or derived third-party file, and names the projects it works next to and where their notices are (ctm-libs: coi-serviceworker MIT; ctm-checkers: the ports of STACK's proof library).
   Review fix: `_extensions/py-exercise/LICENSE` carries the AGPL-3.0-or-later text (NOTICE pointed to the repository's file, which `quarto add` does not copy); `tests/notice.test.cjs` checks it.
 

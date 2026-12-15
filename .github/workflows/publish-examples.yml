@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - name: Select explicit review dependencies (main keeps normal defaults)
+      - name: Select explicit review dependencies (main of each dependency by default)
         id: review
         env:
           REVIEW_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Erasmus-CTM/ctm-libs
-          ref: ${{ steps.review.outputs['ctm-libs'] || '3611c3cb0e4fa989888b0d92298c89bb87f15714' }}
+          ref: ${{ steps.review.outputs['ctm-libs'] || 'main' }}
           path: _ctm-libs-source
       - name: Install ctm-libs (a component build without the CTM Assessment package)
         run: |
@@ -41,8 +41,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Erasmus-CTM/ctm-checkers
-          ref: ${{ steps.review.outputs['ctm-checkers'] || 'afb32486d7dc59aa80281f39e0a2125e4b3ac0ed' }}
+          ref: ${{ steps.review.outputs['ctm-checkers'] || 'main' }}
           path: _ctm-checkers-source
+      - name: Dependency commits this run resolved
+        run: |
+          {
+            echo '### Dependency commits'
+            echo "- ctm-libs: $(git -C _ctm-libs-source rev-parse HEAD)"
+            echo "- ctm-checkers: $(git -C _ctm-checkers-source rev-parse HEAD)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install the Python packages the tests of normal work use
         run: |
           python -m pip install sympy numpy matplotlib pandas

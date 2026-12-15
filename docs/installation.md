@@ -88,4 +88,4 @@ missing. The tests read ctm-libs' files from `CTM_LIBS_EXTENSION` (for example
 `_extensions/Erasmus-CTM/ctm-libs`; without the variable they look in
 `_extensions/`) and render their projects with `CTM_COMPONENT_DEV=1`; see
 [Tests](reference.md#tests). CI does the same with the ctm-libs commit under
-test (the `CTM-Review-Refs` trailer of a review commit, else the commit CTM Assessment ships, pinned in the workflows).
+test (the `CTM-Review-Refs` trailer of a review commit, else the current `main` of ctm-libs and ctm-checkers: py-exercise pins neither). Each run logs the commits it resolved in its step summary ("Dependency commits").
