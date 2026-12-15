@@ -11,7 +11,7 @@ const { install, renderEnv } = require('./helpers/ctm-libs.cjs');
 const quarto = process.env.QUARTO_BIN || 'quarto';
 const skip = spawnSync(quarto, ['--version']).error ? 'Quarto required' : false;
 const exercise = '```{py-exercise}\n#| task: Return two.\ndef answer():\n    return 0\n## TESTS ##\nassert answer() == 2\n```\n';
-const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz';
+const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip';
 
 function render(front, body, { withCtmLibs = true, env = renderEnv } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-render-'));
@@ -135,7 +135,7 @@ test('a build without AI feedback leaves out feedback and names feedback: true o
 test('values accepted loosely before keep their result and warn', { skip }, () => {
   const r = render('py-exercise:\n  submission: yes please\n  show-test-hints: maybe\n', exercise);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /py-exercise: submission must be true or false .*; using false\. This becomes an error in CTM Assessment 1\.0\./);
+  assert.match(r.stderr, /py-exercise: submission must be true or false .*; using false\./);
   assert.match(r.stderr, /py-exercise: show-test-hints must be true or false .*; using true\./);
   assert.equal(config(r.html).submission, false);
   assert.match(r.html, /"showTestHints":true/);

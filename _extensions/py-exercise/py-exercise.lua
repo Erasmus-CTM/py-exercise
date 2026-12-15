@@ -9,7 +9,7 @@ local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise"
 local needFeedback = false
 -- Seconds after which a running check offers Stop (stop-after).
 local stopAfter = 20
-local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
+local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip"
 
 local function requireAssets()
   if type(ctm.runtime.page) ~= "function" then

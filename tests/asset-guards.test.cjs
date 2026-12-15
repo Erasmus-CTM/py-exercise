@@ -46,7 +46,7 @@ for (const mode of ['cdn', 'local']) test('missing shared assets API is diagnose
     const output = result.stdout + result.stderr;
     assert.notEqual(result.status, 0);
     assert.match(output, /py-exercise needs the shared assets API/);
-    assert.match(output, /quarto add https:\/\/erasmus-ctm.github.io\/ctm-assessment\/ctm-assessment.tar.gz/);
+    assert.match(output, /quarto add https:\/\/erasmus-ctm.github.io\/ctm-assessment\/ctm-assessment.zip/);
     assert.doesNotMatch(output, /META SETTINGS TRIPWIRE/);
   });
 });
