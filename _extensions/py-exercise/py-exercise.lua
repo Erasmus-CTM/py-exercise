@@ -34,7 +34,7 @@ end
 --
 -- Syntax:
 --
---   ```{py-exercise}
+--   ```{.py-exercise}
 --   #| label: my-task
 --   #| caption: Aufgabe 1 – Addition
 --   #| forbidden-imports: os, sys
@@ -231,11 +231,17 @@ local function Meta(meta)
 end
 
 ----
--- Phase 2 – CodeBlock: transform {py-exercise} code blocks.
+-- Phase 2 – CodeBlock: transform {.py-exercise} code blocks.
 ----
+-- An exercise block is written ```{.py-exercise} (the dot form, which every Quarto reads as a block for filters) or ```{py-exercise}
+-- (the form of older pages, whose class Quarto keeps with its braces). Both mean the same; nothing else of the block differs.
+local function isExerciseBlock(b)
+  return b.classes:includes("py-exercise") or b.classes:includes("{py-exercise}")
+end
+
 local function CodeBlock(el)
   if not quarto.doc.is_format("html") then return el end
-  if not el.attr.classes:includes("{py-exercise}") then return el end
+  if not isExerciseBlock(el) then return el end
 
   ensureExerciseSetup()
 
@@ -337,7 +343,7 @@ return {
       if not quarto.doc.is_format("html") then return doc end
       local exercises = false
       doc.blocks:walk({CodeBlock = function(b)
-        if b.classes:includes("{py-exercise}") then exercises = true end
+        if isExerciseBlock(b) then exercises = true end
       end})
       -- Check before Meta/settings preflight can obscure the missing capability.
       if exercises then requireAssets() end
@@ -355,7 +361,7 @@ return {
       if not quarto.doc.is_format("html") then return doc end
       ctm.deps.requireUsed(doc, "py-exercise")
       local exercises = false
-      doc.blocks:walk({CodeBlock = function(b) if b.classes:includes("{py-exercise}") then exercises = true end end})
+      doc.blocks:walk({CodeBlock = function(b) if isExerciseBlock(b) then exercises = true end end})
       -- A build without AI feedback refuses it and names it in its build message.
       feedbackEnabled = ctm.feedback.request("py-exercise", feedbackWanted and exercises,
         "feedback: true" .. (feedbackOrigin and (" in " .. feedbackOrigin) or ""))

@@ -12,7 +12,7 @@ Use GitHub’s **Download raw file** button and open the file in an editor such 
 Copy this activity into your Quarto page and adapt its task to your lesson.
 
 ````markdown
-```{py-exercise}
+```{.py-exercise}
 #| label: price-with-tax
 #| task: Complete price_with_tax to return price plus tax. The rate is a decimal.
 def price_with_tax(price, rate):
