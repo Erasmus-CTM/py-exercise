@@ -38,7 +38,7 @@ see what works and what still needs attention.
 
 **Task:** Write a function `add(a, b)` that returns the sum of two numbers.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: add
 #| task: Write add(a, b) to return the sum of two numbers.
 def add(a, b):
@@ -58,7 +58,7 @@ It is not displayed on the page, so state the purpose in the page text as well.
 
 **Task:** Write a function `square(n)` that returns the square of `n`.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: square
 #| task: Write square(n) to return the square of n.
 #| caption: Task – Square a number
@@ -80,7 +80,7 @@ returning a value that another part of a program can use.
 **Task:** Write a function `greet(name)` that **prints** `"Hello, <name>!"`
 and also **returns** that string.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: greet
 #| task: Write greet(name) to print and return Hello, <name>!
 def greet(name):
@@ -104,7 +104,7 @@ library. Make the restriction explicit in the task.
 **Task:** Write a function `circle_area(r)` that returns the area of a circle
 with radius `r`. Use `3.14159` instead of `math.pi`.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: circle-area
 #| task: Write circle_area(r) to return the area of a circle of radius r. Use 3.14159 and do not import math.
 #| forbidden-imports: math
@@ -126,7 +126,7 @@ method. Explain the learning reason for the restriction.
 **Task:** Write a function `my_sum(lst)` that returns the sum of all elements
 in a list. The built-in `sum()` is **not allowed**. An empty list returns `0`.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: my-sum
 #| task: Write my_sum(lst) to return the sum of all list elements without using sum(). An empty list returns 0.
 #| forbidden-keywords: sum
@@ -144,7 +144,7 @@ assert my_sum([-1, 1])   == 0, "my_sum([-1, 1]) should return 0"
 `n`; the factorial of 0 is 1. Loops (`for`, `while`) are not allowed — the
 function must call itself.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: factorial
 #| task: Write factorial(n) recursively for a nonnegative integer n: the function must call itself. Do not use for or while loops. The factorial of 0 is 1.
 #| forbidden-keywords: for, while
@@ -177,7 +177,7 @@ about their mistakes.
 string is a palindrome (ignoring case), `False` otherwise. The empty string
 counts as a palindrome.
 
-```{py-exercise}
+```{.py-exercise}
 #| label: palindrome
 #| task: Write is_palindrome(s) to return whether a string is a palindrome, ignoring case. The empty string is a palindrome.
 #| show-test-hints: false

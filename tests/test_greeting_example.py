@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class GreetingExampleTests(unittest.TestCase):
     def test_authored_checks_enforce_both_requirements(self):
-        block = next(block for block in re.findall(r'```\{py-exercise\}\n(.*?)\n```', (ROOT/'example-en.qmd').read_text(), re.S)
+        block = next(block for block in re.findall(r'```\{\.?py-exercise\}\n(.*?)\n```', (ROOT/'example-en.qmd').read_text(), re.S)
                      if '#| label: greet\n' in block)
         checks = block.split('## TESTS ##', 1)[1]
         implementations = [

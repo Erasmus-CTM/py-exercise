@@ -26,11 +26,13 @@ Pyodide 0.28.3 and the Monaco editor from jsDelivr; editors appear when Monaco
 is ready and the first **Check** waits for Python. The exercise scripts and
 styles are files the browser caches, loaded once per page.
 
-**Quarto 1.10:** this release sends pages with blocks such as
-`{math-exercise}`, `{py-exercise}` or `{pyodide-python}` to Jupyter (an
-upstream regression, reported). Until it is fixed, add `engine: markdown` to
-the front matter of each such page (in `_quarto.yml` it has no effect), or use
-Quarto 1.8.
+**Block form.** Write exercises as ` ```{.py-exercise} ` (with the dot). This
+renders on every supported Quarto, with no setting in the page. The older form
+` ```{py-exercise} ` still works on Quarto 1.8, but newer Quarto (checked with
+1.11.9) reads its name as the language `py` and sends the page to Jupyter, so
+a page that uses it needs `engine: markdown` in its front matter (in
+`_quarto.yml` it has no effect). A `{pyodide-python}` block, from the Pyodide
+extension, needs `engine: markdown` on newer Quarto in either case.
 
 | Optional feature | What it needs | Notes |
 |---|---|---|
