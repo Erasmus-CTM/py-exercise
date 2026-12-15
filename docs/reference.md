@@ -34,6 +34,11 @@ assert add(-1, 1) == 0,  "add(-1, 1) should return 0"
 Everything **above** `## TESTS ##` is shown to the student.
 Everything **below** is hidden and checked automatically after running the code.
 
+Give every option in a `#|` line at the top of the block. Anything else on the opening line
+(an `#id`, other classes, `key=value`) is ignored: it sets no option and gives the exercise no
+anchor. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8; see
+[installation](installation.md) for newer Quarto.
+
 ---
 
 ## Cell Options (`#|`)

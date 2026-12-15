@@ -57,9 +57,18 @@ jobs:
       - name: Install a newer Quarto beside 1.8.27 for the dot-form test (no Jupyter on this runner's Python)
         run: |
           mkdir -p "$RUNNER_TEMP/quarto-newer"
-          curl -fsSL --retry 3 https://github.com/quarto-dev/quarto-cli/releases/download/v1.11.9/quarto-1.11.9-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP/quarto-newer"
+          # The archive is checked against the checksums file that the same release publishes (a pinned hash of the archive itself
+          # would be stronger: put it here once it is known from a source other than the download).
+          base=https://github.com/quarto-dev/quarto-cli/releases/download/v1.11.9
+          (cd "$RUNNER_TEMP/quarto-newer" \
+            && curl -fsSLO --retry 3 "$base/quarto-1.11.9-linux-amd64.tar.gz" \
+            && curl -fsSLO --retry 3 "$base/quarto-1.11.9-checksums.txt" \
+            && grep ' quarto-1.11.9-linux-amd64.tar.gz$' quarto-1.11.9-checksums.txt | sha256sum -c - \
+            && tar xz -f quarto-1.11.9-linux-amd64.tar.gz)
           "$RUNNER_TEMP/quarto-newer/quarto-1.11.9/bin/quarto" --version
           echo "CTM_QUARTO_NEWER=$RUNNER_TEMP/quarto-newer/quarto-1.11.9/bin/quarto" >> "$GITHUB_ENV"
+      - name: Pages that newer Quarto would send to Jupyter (blocks that are not in the dot form, without engine)
+        run: python3 scripts/check-page-languages.py
       - name: Test the browser runtime (jsdom)
         run: |
           npm ci --ignore-scripts

@@ -90,3 +90,26 @@ test('newer Quarto renders dot-form blocks with no engine setting and no Jupyter
       assert.deepEqual(newer.files, reference.files);
     } finally { fs.rmSync(bare, { recursive: true, force: true }); }
   });
+
+for (const [open, shown] of [['{.py-exercise}', '```{.py-exercise}'], ['{py-exercise}', '```{py-exercise}'],
+  ['{#t1 .py-exercise .extra key="v"}', '```{#t1 .py-exercise .extra key="v"}']]) {
+  test(`the example source panel shows the opening the author wrote (${open})`, { skip }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-panel-'));
+    try {
+      fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
+      install(dir);
+      fs.mkdirSync(path.join(dir, '_filters'));
+      fs.cpSync(path.join(__dirname, '../_filters/example-source.lua'), path.join(dir, '_filters/example-source.lua'));
+      fs.writeFileSync(path.join(dir, 'page.qmd'), '---\n' + (open === '{py-exercise}' ? 'engine: markdown\n' : '') +
+        'format: html\nfilters: [_filters/example-source.lua, py-exercise]\n---\n\n' + fence + open + '\n#| label: panel\nprint("hi")\n' + fence + '\n');
+      const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env: renderEnv, encoding: 'utf8', timeout: 180000 });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      const dom = new JSDOM(fs.readFileSync(path.join(dir, 'page.html'), 'utf8'));
+      try {
+        const doc = dom.window.document;
+        assert.equal(doc.querySelectorAll('.py-exercise-cell').length, 1);
+        assert.ok(doc.querySelector('details.math-example-source code').textContent.startsWith(shown + '\n'));
+      } finally { dom.window.close(); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+}
