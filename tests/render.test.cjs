@@ -11,7 +11,7 @@ const { install, renderEnv } = require('./helpers/ctm-libs.cjs');
 const quarto = process.env.QUARTO_BIN || 'quarto';
 const skip = spawnSync(quarto, ['--version']).error ? 'Quarto required' : false;
 const exercise = '```{py-exercise}\n#| task: Return two.\ndef answer():\n    return 0\n## TESTS ##\nassert answer() == 2\n```\n';
-const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip';
+const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz';
 
 function render(front, body, { withCtmLibs = true, env = renderEnv } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-render-'));
