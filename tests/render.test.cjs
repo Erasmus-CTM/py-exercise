@@ -135,7 +135,7 @@ test('a build without AI feedback leaves out feedback and names feedback: true o
 test('values accepted loosely before keep their result and warn', { skip }, () => {
   const r = render('py-exercise:\n  submission: yes please\n  show-test-hints: maybe\n', exercise);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /py-exercise: submission must be true or false .*; using false\. This becomes an error in CTM Assessment 1\.0\./);
+  assert.match(r.stderr, /py-exercise: submission must be true or false .*; using false\./);
   assert.match(r.stderr, /py-exercise: show-test-hints must be true or false .*; using true\./);
   assert.equal(config(r.html).submission, false);
   assert.match(r.html, /"showTestHints":true/);

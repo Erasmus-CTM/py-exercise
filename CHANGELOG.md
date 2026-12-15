@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The install command in messages and docs uses the `.zip`; the loose-value warning no longer promises an error** (no behaviour change). `quarto add .../ctm-assessment.tar.gz` fails on Windows, so the errors of the extension (`py-exercise.lua`) and the installation guide print `quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip`, the same files. The warning for a value that py-exercise accepts loosely ends with "using <default>." instead of announcing an error in CTM Assessment 1.0 (ctm-libs reads the setting). Tests: `tests/asset-guards.test.cjs`, `tests/render.test.cjs`. `ctm-bootstrap.lua` (a copy of ctm-libs' file, byte for byte) keeps the `.tar.gz` hint for now, because pyodide-interaktiv copies it too; the hint moves to the `.zip` together with pyodide-interaktiv later (the `.tar.gz` is still published).
 - **`{.py-exercise}`: the exercise block has a form that renders on every Quarto.** Newer Quarto reads the name of the block `{py-exercise}` up to the hyphen as a language
   (`py`) and sends the page to Jupyter; without Jupyter the render fails, and the setting `engine: markdown` works only in the page's own front matter. The dot form `{.py-exercise}`
   is a class, not a language: every Quarto leaves it for the filter, so the page needs no setting. The older form works as before (on Quarto 1.8; on newer Quarto it still needs

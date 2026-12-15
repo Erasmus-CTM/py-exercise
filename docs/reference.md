@@ -88,8 +88,7 @@ that sets one option keeps the project's other options.
 `ctm-assessment: {lang: nb, stop-after: 30}` sets the language and Stop time
 of every CTM Assessment component at once; `py-exercise:` overrides them for
 this component. `show-test-hints`, `submission` and `feedback` take `true` or
-`false`; another value warns and uses the default (it becomes an error in CTM
-Assessment 1.0).
+`false`; another value warns and uses the default.
 
 ---
 
