@@ -9,7 +9,7 @@ import path from 'node:path';
 import * as H from './preload-harness.mjs';
 
 if (!process.env.CTM_LIBS_EXTENSION) throw new Error('CTM_LIBS_EXTENSION: the ctm-libs _extensions/ctm-libs folder to test with');
-// Review builds name a ctm-libs with the page's package list; the pinned ctm-libs of the main branch may not have it yet.
+// Review builds name a ctm-libs with the page's package list; the ctm-libs main may not have it yet.
 if (!fs.existsSync(path.join(H.LIBS, 'lua/python.lua'))) { console.log('skipped: this ctm-libs has no page package list (ctm.python, API level 4)'); process.exit(0); }
 const only = process.argv.slice(2);
 const packages = await H.lockPackages();
