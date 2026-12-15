@@ -54,6 +54,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - name: Install a newer Quarto beside 1.8.27 for the dot-form test (no Jupyter on this runner's Python)
+        run: |
+          mkdir -p "$RUNNER_TEMP/quarto-newer"
+          curl -fsSL --retry 3 https://github.com/quarto-dev/quarto-cli/releases/download/v1.11.9/quarto-1.11.9-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP/quarto-newer"
+          "$RUNNER_TEMP/quarto-newer/quarto-1.11.9/bin/quarto" --version
+          echo "CTM_QUARTO_NEWER=$RUNNER_TEMP/quarto-newer/quarto-1.11.9/bin/quarto" >> "$GITHUB_ENV"
       - name: Test the browser runtime (jsdom)
         run: |
           npm ci --ignore-scripts
