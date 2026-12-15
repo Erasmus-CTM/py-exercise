@@ -3,6 +3,13 @@
 ## Unreleased
 
 - **The install command in messages and docs uses the `.zip`; the loose-value warning no longer promises an error** (no behaviour change). `quarto add .../ctm-assessment.tar.gz` fails on Windows, so the errors of the extension (`ctm-bootstrap.lua`, a copy of ctm-libs' file; `py-exercise.lua`) and the installation guide print `quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip`, the same files. The warning for a value that py-exercise accepts loosely ends with "using <default>." instead of announcing an error in CTM Assessment 1.0 (ctm-libs reads the setting). Tests: `tests/asset-guards.test.cjs`, `tests/render.test.cjs`.
+- **`options.yml` lists every `#|` option and `py-exercise:` setting** in one file next to the extension, with its type, allowed values,
+  default, a one-sentence description and an example. It includes the options that the reference table left out (`task`, `learner-level`,
+  `feedback-language`, `save`, `feedback-policy`). The documentation tables are generated from it (the new reference is built in
+  ctm-assessment). `tests/test_options.py` compares it with the options the Lua file reads, in both directions, and with the allowed values
+  and literal defaults of the `ctm.settings` calls. `scripts/options_drift.py` is the shared checker (the same file is in every component
+  repository); the workflows install PyYAML for it. No behaviour changes.
+
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). The workflows `example.yml`, `publish-examples.yml` and `preload-browser.yml` no longer carry default
   commits of ctm-libs and ctm-checkers: they check out `main`, and a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. Each run logs the commits it
   resolved in its step summary ("Dependency commits"). The reviewed ctm-libs input of `assets-guards.yml` (`ASSETS_LIB_REF`) is unchanged. `tests/ci-follow-main.test.cjs` keeps this in step.
