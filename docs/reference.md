@@ -48,7 +48,7 @@ Everything **below** is hidden and checked automatically after running the code.
 | `task` | text | — | the assignment that AI feedback is told to help with; needed when `feedback: true` (see [AI feedback](#shared-feedback-integration)) |
 | `learner-level` | text | — | who the students are, for AI feedback, e.g. `first-year course` |
 | `feedback-language` | language tag | the page language | language of the AI feedback |
-| `save` | `false` | follows `ctm-assessment: save` | `false` does not keep this exercise's code in the browser |
+| `save` | `true` / `false` | follows `py-exercise: save`, then the shared `ctm-assessment: save` | `false` does not keep this exercise's code in the browser; `true` keeps it |
 
 ---
 
