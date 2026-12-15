@@ -62,7 +62,7 @@ def check(exercise, learner_code):
 def exercises(path):
     """Parse {py-exercise} blocks like py-exercise.lua (#| options, ## TESTS ## split)."""
     found = {}
-    for block in re.findall(r'^```\{py-exercise\}\n(.*?)\n```', (ROOT / path).read_text(encoding='utf-8'), re.S | re.M):
+    for block in re.findall(r'^```\{\.?py-exercise\}\n(.*?)\n```', (ROOT / path).read_text(encoding='utf-8'), re.S | re.M):
         options, code = {}, []
         for line in block.split('\n'):
             option = re.match(r'^#\|\s*(.*?):\s*(.*?)\s*$', line)

@@ -36,8 +36,11 @@ end
 local function code(el)
   if not quarto.doc.is_format('html') then return end
   local opening
+  -- The panel shows the opening the author wrote: `{.py-exercise}` (dot form) or `{py-exercise}` (older pages). Only the
+  -- exercises have a dot form; `{pyodide-python}` stays as the pyodide extension spells it.
   for _, name in ipairs({'math-exercise','py-exercise','pyodide-python'}) do
-    if el.classes:includes('{'..name..'}') or el.classes:includes(name) then opening='{'..name..'}' end
+    local dotted=name~='pyodide-python' and el.classes:includes(name)
+    if el.classes:includes('{'..name..'}') or el.classes:includes(name) then opening=dotted and '{.'..name..'}' or '{'..name..'}' end
   end
   local jsx=el.classes:includes('jsxgraph')
   if jsx then

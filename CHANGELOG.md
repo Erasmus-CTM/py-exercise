@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`{.py-exercise}`: the exercise block has a form that renders on every Quarto.** Newer Quarto reads the name of the block `{py-exercise}` up to the hyphen as a language
+  (`py`) and sends the page to Jupyter; without Jupyter the render fails, and the setting `engine: markdown` works only in the page's own front matter. The dot form `{.py-exercise}`
+  is a class, not a language: every Quarto leaves it for the filter, so the page needs no setting. The older form works as before (on Quarto 1.8; on newer Quarto it still needs
+  `engine: markdown` on the page). Both give the same cell: nothing else of the block differs, and attributes on the opening line (`#id`, `key=value`) are not options, as before, so
+  options stay in the `#|` lines. The filter and the example-source panels (they show the opening the author wrote) take both. The guides and examples use the dot form. Tests:
+  `tests/dot-form-render.test.cjs` renders the same exercises in both forms and compares the cells (and, with `CTM_QUARTO_NEWER` set to a newer Quarto, renders the dot form there with no
+  `engine:` and a Python without Jupyter); `tests/test_example_checks.py` and `tests/test_greeting_example.py` read both forms.
+
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). The workflows `example.yml`, `publish-examples.yml` and `preload-browser.yml` no longer carry default
   commits of ctm-libs and ctm-checkers: they check out `main`, and a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. Each run logs the commits it
   resolved in its step summary ("Dependency commits"). The reviewed ctm-libs input of `assets-guards.yml` (`ASSETS_LIB_REF`) is unchanged. `tests/ci-follow-main.test.cjs` keeps this in step.

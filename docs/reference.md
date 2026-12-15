@@ -18,7 +18,7 @@ filters:
 ## Basic Syntax
 
 ````markdown
-```{py-exercise}
+```{.py-exercise}
 #| label: task-1
 #| caption: Implement addition
 def add(a, b):
@@ -251,7 +251,7 @@ py-exercise:
 Implement a recursive function `fib(n)` that returns the n-th
 Fibonacci number (fib(0) = 0, fib(1) = 1).
 
-```{py-exercise}
+```{.py-exercise}
 #| label: fibonacci
 #| caption: Fibonacci sequence
 #| forbidden-keywords: for, while
