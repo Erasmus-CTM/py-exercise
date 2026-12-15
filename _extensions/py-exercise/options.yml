@@ -1,0 +1,103 @@
+# The options of py-exercise: the `#|` lines of a Python exercise, and the `py-exercise:` section.
+# This is the one list. The documentation tables are generated from it, and
+# tests/test_options.py fails when the code and this file disagree.
+#
+# where: cell       a `#| key: value` line at the top of a ```{py-exercise} block
+# where: settings   a key under `py-exercise:` in _quarto.yml, a profile, _metadata.yml or a page
+#                   (lang, stop-after and save are shared with the other components: see ctm-libs)
+component: py-exercise
+options:
+  - key: label
+    where: cell
+    type: string
+    description: A unique name for the exercise. Saved answers are kept under it, so do not change it after students have used the page.
+    example: "label: with-tax"
+  - key: caption
+    where: cell
+    type: string
+    description: A name stored with the exercise in the downloaded results. It is not shown on the page.
+    example: "caption: Price with tax"
+  - key: forbidden-imports
+    where: cell
+    type: list
+    description: Modules that students may not import in this exercise, separated by commas. It adds to the page setting.
+    example: "forbidden-imports: os, sys"
+  - key: forbidden-keywords
+    where: cell
+    type: list
+    description: Functions, methods or statements that students may not use in this exercise, separated by commas.
+    example: "forbidden-keywords: sum, sort, for"
+  - key: show-test-hints
+    where: cell
+    type: boolean
+    description: Whether a failed test shows its message. It overrides the page setting.
+    example: "show-test-hints: false"
+  - key: save
+    where: cell
+    type: choice
+    values: ["true", "false"]
+    description: Whether this exercise keeps the student's code in the browser. It overrides the page setting.
+    example: "save: false"
+  - key: task
+    where: cell
+    type: text
+    description: The assignment as the AI should know it. Exercises with AI feedback need it.
+    example: "task: Write with_tax(price) that adds 25 percent VAT."
+  - key: learner-level
+    where: cell
+    type: string
+    description: Who the students are, so the AI can pitch its feedback. For example a first-year course.
+    example: "learner-level: first programming course"
+  - key: feedback-language
+    where: cell
+    type: string
+    description: Language the AI writes its feedback in. By default it follows the page language.
+    example: "feedback-language: nb"
+  - key: feedback-policy
+    where: cell
+    type: string
+    description: The name of the feedback policy for this exercise.
+    example: "feedback-policy: gentle-coach"
+
+  - key: forbidden-imports
+    where: settings
+    section: py-exercise
+    type: list
+    default: []
+    description: Modules that students may not import in any exercise of the page.
+    example: "forbidden-imports: [os, sys, subprocess]"
+  - key: forbidden-keywords
+    where: settings
+    section: py-exercise
+    type: list
+    default: []
+    description: Functions, methods or statements that students may not use in any exercise of the page.
+    example: "forbidden-keywords: [sum, sorted]"
+  - key: show-test-hints
+    where: settings
+    section: py-exercise
+    type: boolean
+    default: true
+    description: Whether a failed test shows its message.
+    example: "show-test-hints: false"
+  - key: feedback
+    where: settings
+    section: py-exercise
+    type: boolean
+    default: false
+    description: Gives the exercises of the page a Feedback button with AI feedback.
+    example: "feedback: true"
+  - key: submission
+    where: settings
+    section: py-exercise
+    type: boolean
+    default: false
+    description: Lets students download their results as an encoded file to hand in.
+    example: "submission: true"
+  - key: submission-key
+    where: settings
+    section: py-exercise
+    type: string
+    default: py-exercise
+    description: The word used to encode the handed-in file. It hides the results from a casual look, it is not a password.
+    example: "submission-key: my-course"
