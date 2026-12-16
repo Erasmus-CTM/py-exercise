@@ -405,7 +405,9 @@
   // ---------------------------------------------------------------------------
 
   // The per-test results saved with a check are used only when they are a list of true/false values
-  // that agree with the saved score (a record from an older page has none).
+  // that agree with the saved score (a record from an older page has none). A record that someone edits by hand
+  // can still pass this: the page cannot know the number of tests without running Python, and the submission
+  // key is in the page anyway, so an export is a self-check, not evidence (see "What learner code can change").
   function validSavedChecks(saved, last) {
     if (!Array.isArray(saved) || saved.length === 0 || !saved.every(function (t) { return typeof t === 'boolean'; })) return false;
     var passed = saved.filter(Boolean).length;

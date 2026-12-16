@@ -765,3 +765,50 @@ test('a record saved without the per-test results, or with results that do not m
     second.dom.window.close();
   }
 });
+
+test('an exercise with save: false counts in its session and is not counted after a reload', async () => {
+  const exs = savedExercises(); exs[0].save = false;
+  const first = await openWithStore(null, { exs });
+  first.editors[0].setValue(GOOD);
+  first.w.document.querySelectorAll('.py-exercise-check')[0].click();
+  await until(() => /passed/.test(result(first.w, 1)));
+  assert.equal((await first.exported())[0].passed, 1, 'counts in the session');
+  const saved = first.stored();
+  assert.equal(Object.keys(saved).filter(key => key.endsWith('add')).length, 0, 'no record is written');
+  first.dom.window.close();
+  const second = await openWithStore(saved, { exs });
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+  second.dom.window.close();
+});
+
+test('editing and then undoing back to the checked code does not bring the result back', async () => {
+  const first = await checkedAndSaved();
+  assert.equal((await first.exported())[0].passed, 1);
+  first.editors[0].setValue(GOOD + ' # more');
+  first.editors[0].setValue(GOOD);
+  assert.deepEqual((await first.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] }, 'in the session');
+  await tick(400); // the store saves the answer 250 ms after the last edit
+  const saved = first.stored();
+  first.dom.window.close();
+  const second = await openWithStore(saved);
+  assert.equal(second.editors[0].getValue(), GOOD);
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] }, 'after a reload');
+  second.dom.window.close();
+});
+
+test('a reload before the save delay never pairs edited code with the old result', async () => {
+  const first = await checkedAndSaved();
+  first.editors[0].setValue(GOOD + ' # edited');
+  const early = first.stored(); // nothing saved yet: the check is still the stored answer
+  first.w.dispatchEvent(new first.w.Event('pagehide')); // leaving the page saves the edit at once
+  const left = first.stored();
+  first.dom.window.close();
+  const before = await openWithStore(early);
+  assert.equal(before.editors[0].getValue(), GOOD);
+  assert.equal((await before.exported())[0].passed, 1, 'the old code goes with its own result');
+  before.dom.window.close();
+  const after = await openWithStore(left);
+  assert.equal(after.editors[0].getValue(), GOOD + ' # edited');
+  assert.deepEqual((await after.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+  after.dom.window.close();
+});
