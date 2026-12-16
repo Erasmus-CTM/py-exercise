@@ -78,7 +78,7 @@ test('editing a model answer does not change the revision of the exercise', { sk
 });
 
 test('a line that looks like a section marker but is not one stops the render and is named', { skip }, () => {
-  for (const marker of ['## WRONG 1 ##', '## RIGHT ANSWER ##', '### RIGHT ###', '## SOLUTION ##', '## RIGHT', '# RIGHT', '#RIGHT#', '## RIGHT ## model answer', '## RIGHT ##:', '## wrongs ##', '## MODEL', '## Mistake 2']) {
+  for (const marker of ['## WRONG 1 ##', '## RIGHT ANSWER ##', '### RIGHT ###', '## SOLUTION ##', '## RIGHT', '# RIGHT', '#RIGHT#', '## RIGHT ## model answer', '## RIGHT ##:', '## wrongs ##', '## MODEL', '## Mistake 2', '# RIGHT:', '# WRONG 1', '# RIGHTS', '# WRONG', '##\u00a0WRONG\u00a01\u00a0##']) {
     const r = render(block(STARTER + RIGHT + marker + '\ndef add(a, b):\n    return a - b\n'));
     assert.notEqual(r.status, 0, marker);
     assert.ok(r.stderr.includes('`' + marker + '`'), marker + ': ' + r.stderr);
@@ -98,6 +98,16 @@ test('a comment that is not meant as a marker is left alone, unless the block us
   r = render(block(STARTER + RIGHT + note + WRONG_SUB));
   assert.notEqual(r.status, 0, 'in a block with the sections every `## ... ##` line is held to the rule');
   assert.ok(r.stderr.includes('`## note ##`'), r.stderr);
+});
+
+test('a marker written with no-break spaces is a marker, not test code', { skip }, () => {
+  const nb = '##\u00a0RIGHT\u00a0##\ndef add(a, b):\n    return a + b  # SECRET_MODEL\n';
+  let r = render(block(STARTER + nb));
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.output, /SECRET_MODEL/);
+  r = render(block(STARTER + nb.replace('a + b', 'a * b')));
+  assert.notEqual(r.status, 0, 'the model answer is checked');
+  assert.match(r.stderr, /the model answer \(## RIGHT ##\) fails test 1/);
 });
 
 test('the same checks stop other formats, and they never print a misplaced answer', { skip }, () => {

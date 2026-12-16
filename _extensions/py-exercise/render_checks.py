@@ -21,11 +21,14 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import types
 from pathlib import Path
 
 RUNTIME_FILE = Path(__file__).resolve().parent / 'py-exercise.js'
 TIME_LIMIT = 60  # seconds for one answer
+MAX_STDOUT = 8 * 1024 * 1024  # bytes of output read from one answer before it is stopped
+MAX_STDERR = 64 * 1024  # bytes of error output kept (the end of it)
 
 # English texts for what `violations` and `run` report; the page shows the learner's language instead.
 MESSAGES = {
@@ -126,6 +129,20 @@ def run_one():
     sys.stdout.flush()
 
 
+def parse_verdict(text):
+    """The verdict after the last marker, or None: only its own line counts, and it must be complete (ended by a newline)."""
+    if RESULT_MARK not in text:
+        return None
+    line = text.rsplit(RESULT_MARK, 1)[1]
+    if '\n' not in line:
+        return None
+    try:
+        verdict, details = json.loads(line.split('\n', 1)[0])
+        return verdict, details
+    except ValueError:
+        return None
+
+
 def stop_group(process):
     """End the answer's process and anything it started (its own session on POSIX; only the process itself on Windows)."""
     try:
@@ -139,30 +156,75 @@ def stop_group(process):
 
 
 def grade(exercise, code):
-    """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers."""
+    """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers.
+
+    The verdict is read as soon as the process has written it; the process and anything it started are stopped then.
+    """
     limit = time_limit()
     request = json.dumps({'exercise': exercise, 'code': code}).encode('utf-8')
     options = {'start_new_session': True} if os.name == 'posix' else {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
     process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--one'], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
-    timed_out = False
+    out, err = bytearray(), bytearray()
+    finished = threading.Event()
+    state = {'overflow': False}
+    mark = RESULT_MARK.encode()
+
+    def pump(stream, buffer, watch):
+        scanned, mark_end = 0, None
+        while True:
+            data = stream.read1(65536)
+            if not data:
+                break
+            buffer.extend(data)
+            if not watch:
+                del buffer[:-MAX_STDERR]  # only the end of the error output is kept
+                continue
+            # The verdict is complete when a newline follows the last marker; only new data is searched for a marker.
+            found = buffer.rfind(mark, max(0, scanned - len(mark) + 1))
+            scanned = len(buffer)
+            if found >= 0:
+                mark_end = found + len(mark)
+            if mark_end is not None and buffer.find(b'\n', mark_end) >= 0:
+                finished.set()
+            elif len(buffer) > MAX_STDOUT:
+                state['overflow'] = True
+                finished.set()
+                break
+        if watch:
+            finished.set()
+
+    threads = [threading.Thread(target=pump, args=(process.stdout, out, True), daemon=True),
+               threading.Thread(target=pump, args=(process.stderr, err, False), daemon=True)]
+    for thread in threads:
+        thread.start()
     try:
-        stdout, stderr = process.communicate(request, timeout=limit)
+        process.stdin.write(request)
+        process.stdin.close()
+    except OSError:
+        pass
+    timed_out = not finished.wait(limit)
+    stop_group(process)  # also what an answer started in the background
+    try:
+        process.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        timed_out = True
-    stop_group(process)  # also what an answer started in the background (a process that holds the pipes open)
-    if timed_out:
-        stdout, stderr = process.communicate()
-    text = stdout.decode('utf-8', 'replace')
-    if RESULT_MARK in text:  # a verdict that was written before the time ran out counts
+        pass
+    for thread in threads:
+        thread.join(timeout=5)
+    for stream in (process.stdout, process.stderr):
         try:
-            verdict, details = json.loads(text.rsplit(RESULT_MARK, 1)[1])
-            return verdict, details
-        except ValueError:
+            stream.close()
+        except OSError:
             pass
+    text = bytes(out).decode('utf-8', 'replace')
+    verdict = parse_verdict(text)
+    if verdict:  # a verdict that was written before the time ran out counts
+        return verdict
+    if state['overflow']:
+        return 'error', ['it produced too much output']
     if timed_out:
         return 'error', ['it did not finish within %s seconds' % ('%g' % limit)]
-    tail = ' '.join(stderr.decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
+    tail = ' '.join(bytes(err).decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
     return 'error', ['the Python process ended without a result (exit code %s)%s' % (process.returncode, ': ' + tail if tail else '')]
 
 
