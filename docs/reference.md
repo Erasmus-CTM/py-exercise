@@ -296,14 +296,17 @@ renders. The render stops with a message naming the exercise if
 A typical mistake that a rule blocks is fine: the rule did its job. The sections are never written
 to the page; learners see only the starter code and the tests. They go after `## TESTS ##`: a
 marker before it, or in a block without it, stops the render, because the code would otherwise be
-shown to learners. After `## TESTS ##`, a line that looks like a marker but is not exactly
-`## RIGHT ##` or `## WRONG ##` (for example `## WRONG 1 ##`, `## RIGHT ANSWER ##` or
-`### RIGHT ###`) also stops the render and names the line; the same checks run when the page is
-rendered to other formats. A comment in the tests that happens to look like this (`## note ##`)
-must be written as an ordinary `# note`.
+shown to learners. After `## TESTS ##`, a line that is meant as a marker but is not exactly
+`## RIGHT ##` or `## WRONG ##` also stops the render and names the line: for example `## WRONG 1 ##`,
+`## RIGHT`, `# RIGHT`, `#RIGHT#`, `## RIGHT ##:` or `## SOLUTION ##` (a line that starts with `#`
+and whose first word is RIGHT or WRONG; or with `##` and a first word of ANSWER, SOLUTION, MODEL
+or MISTAKE). An ordinary comment such as `# wrong type raises TypeError` is fine. In a block that
+uses the sections, every `## ... ##` line is held to this rule; in a block without them, a line
+such as `## note ##` is an ordinary test line, as before. The same checks run when the page is
+rendered to other formats.
 
 Each answer runs as ordinary Python on the machine that renders, in the project folder and with
-the rights of the person rendering, in its own Python process; nothing is sandboxed. An answer
+the rights of the person rendering, in its own Python process (a process that an answer starts is stopped with it); nothing is sandboxed. An answer
 that runs longer than 60 seconds is stopped and counts as an error. Python for the check is
 `QUARTO_PYTHON` if set, otherwise `python3`, `python` or `py`; a Python that is not installed is
 skipped for the next one, but one that starts and crashes stops the render. An exercise whose

@@ -85,6 +85,21 @@ class RenderChecks(unittest.TestCase):
         self.assertEqual(check(right=ADD, wrong=[patch, 'def add(a, b):\n    return a - b'])['problems'], [])
         self.assertEqual(check(right=ADD, wrong=['def add(a, b):\n    return a - b'])['problems'], [])
 
+    def test_messages_have_one_full_stop_and_no_empty_detail(self):
+        flood = check(right='raise KeyboardInterrupt')['problems'][0]
+        self.assertTrue(flood.endswith('KeyboardInterrupt.'), flood)
+        message = check(right='raise ValueError("no more.")')['problems'][0]
+        self.assertTrue(message.endswith('ValueError: no more.') and not message.endswith('..'), message)
+        loud = check(right='while True:\n    print("x" * 1000)')['problems'][0]
+        self.assertNotIn('..', loud)
+
+    @unittest.skipUnless(os.name == 'posix' and subprocess.run(['sh', '-c', 'command -v pgrep'], capture_output=True).returncode == 0, 'needs POSIX and pgrep')
+    def test_a_process_started_by_an_answer_does_not_fail_the_answer_and_is_stopped(self):
+        background = 'import subprocess\nsubprocess.Popen(["sleep", "31.7"])\n' + ADD
+        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '3'}):
+            self.assertEqual(check(right=background)['problems'], [])
+        self.assertNotEqual(subprocess.run(['pgrep', '-f', 'sleep 31.7'], capture_output=True).returncode, 0, 'the background process is gone')
+
     def test_a_reformatted_py_exercise_js_gives_a_clear_error(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:

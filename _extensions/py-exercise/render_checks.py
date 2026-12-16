@@ -121,29 +121,54 @@ def run_one():
         request = json.loads(sys.stdin.buffer.read().decode('utf-8'))
         verdict = judge(browser_module(), request['exercise'], request['code'])
     except BaseException as error:  # also what MODULE_PY lets through (an output limit, SystemExit)
-        verdict = ('error', ['%s: %s' % (type(error).__name__, error)])
+        verdict = ('error', [type(error).__name__ + (': %s' % error if str(error) else '')])
     sys.stdout.write(RESULT_MARK + json.dumps(verdict) + '\n')
     sys.stdout.flush()
+
+
+def stop_group(process):
+    """End the answer's process and anything it started (its own session on POSIX; only the process itself on Windows)."""
+    try:
+        if os.name == 'posix':
+            import signal
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
 
 
 def grade(exercise, code):
     """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers."""
     limit = time_limit()
     request = json.dumps({'exercise': exercise, 'code': code}).encode('utf-8')
+    options = {'start_new_session': True} if os.name == 'posix' else {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
+    process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--one'], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+    timed_out = False
     try:
-        done = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--one'], input=request,
-                              capture_output=True, timeout=limit)
+        stdout, stderr = process.communicate(request, timeout=limit)
     except subprocess.TimeoutExpired:
-        return 'error', ['it did not finish within %s seconds' % ('%g' % limit)]
-    text = done.stdout.decode('utf-8', 'replace')
-    if RESULT_MARK in text:
+        timed_out = True
+    stop_group(process)  # also what an answer started in the background (a process that holds the pipes open)
+    if timed_out:
+        stdout, stderr = process.communicate()
+    text = stdout.decode('utf-8', 'replace')
+    if RESULT_MARK in text:  # a verdict that was written before the time ran out counts
         try:
             verdict, details = json.loads(text.rsplit(RESULT_MARK, 1)[1])
             return verdict, details
         except ValueError:
             pass
-    tail = ' '.join(done.stderr.decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
-    return 'error', ['the Python process ended without a result (exit code %s)%s' % (done.returncode, ': ' + tail if tail else '')]
+    if timed_out:
+        return 'error', ['it did not finish within %s seconds' % ('%g' % limit)]
+    tail = ' '.join(stderr.decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
+    return 'error', ['the Python process ended without a result (exit code %s)%s' % (process.returncode, ': ' + tail if tail else '')]
+
+
+def sentence(text):
+    """`text` with exactly one full stop at the end."""
+    return text.rstrip(' .') + '.'
 
 
 def check_exercise(exercise):
@@ -160,13 +185,13 @@ def check_exercise(exercise):
         else:
             verdict, details = grade(exercise, right)
             if verdict == 'blocked':
-                problems.append('the model answer (## RIGHT ##) is blocked by a rule of the exercise: ' + '; '.join(details) + '.')
+                problems.append(sentence('the model answer (## RIGHT ##) is blocked by a rule of the exercise: ' + '; '.join(details)))
             elif verdict == 'error':
-                problems.append('the model answer (## RIGHT ##) stops with an error: ' + details[0] + '.')
+                problems.append(sentence('the model answer (## RIGHT ##) stops with an error: ' + details[0]))
             elif verdict == 'empty':
                 problems.append('the exercise has no test, so the model answer (## RIGHT ##) cannot pass one.')
             elif verdict == 'fail':
-                problems.append('the model answer (## RIGHT ##) fails ' + '; '.join(details) + '.')
+                problems.append(sentence('the model answer (## RIGHT ##) fails ' + '; '.join(details)))
     for number, code in enumerate(wrong, 1):
         name = 'typical mistake %d (## WRONG ##)' % number
         if not code.strip():

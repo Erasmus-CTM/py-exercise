@@ -78,12 +78,26 @@ test('editing a model answer does not change the revision of the exercise', { sk
 });
 
 test('a line that looks like a section marker but is not one stops the render and is named', { skip }, () => {
-  for (const marker of ['## WRONG 1 ##', '## RIGHT ANSWER ##', '### RIGHT ###', '## SOLUTION ##']) {
+  for (const marker of ['## WRONG 1 ##', '## RIGHT ANSWER ##', '### RIGHT ###', '## SOLUTION ##', '## RIGHT', '# RIGHT', '#RIGHT#', '## RIGHT ## model answer', '## RIGHT ##:', '## wrongs ##', '## MODEL', '## Mistake 2']) {
     const r = render(block(STARTER + RIGHT + marker + '\ndef add(a, b):\n    return a - b\n'));
     assert.notEqual(r.status, 0, marker);
     assert.ok(r.stderr.includes('`' + marker + '`'), marker + ': ' + r.stderr);
     assert.equal(r.output, '', marker);
   }
+});
+
+test('a comment that is not meant as a marker is left alone, unless the block uses the sections', { skip }, () => {
+  const note = '## note ##\n';
+  let r = render(block(STARTER + note));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.output, /## note ##/, 'an ordinary test line, as before');
+  r = render(block(STARTER + '# wrong type raises TypeError\n# right angle\n# Answer: three\n'));
+  assert.equal(r.status, 0, r.stderr);
+  r = render(block(STARTER + '# wrong type raises TypeError\n' + RIGHT + WRONG_SUB));
+  assert.equal(r.status, 0, r.stderr);
+  r = render(block(STARTER + RIGHT + note + WRONG_SUB));
+  assert.notEqual(r.status, 0, 'in a block with the sections every `## ... ##` line is held to the rule');
+  assert.ok(r.stderr.includes('`## note ##`'), r.stderr);
 });
 
 test('the same checks stop other formats, and they never print a misplaced answer', { skip }, () => {

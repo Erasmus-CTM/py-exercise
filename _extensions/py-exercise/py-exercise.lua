@@ -190,8 +190,24 @@ local function hiddenKind(line)
   return nil
 end
 
--- A line that looks like a section marker (`## ... ##`, with two or more # on each side) but is not exactly TESTS, RIGHT or WRONG.
--- After `## TESTS ##` it is an error: it would be read as test code, and a model answer under it would reach the page.
+-- After `## TESTS ##`, a line that is meant as a section marker but is not exactly `## RIGHT ##` or `## WRONG ##` would be read as test code,
+-- and the answer under it would reach the page. These lines are caught:
+--   (a) it starts with `#` and its first word is RIGHT or WRONG (any case, an optional S); with a single `#` the line holds nothing but
+--       that word and `#`s, so a comment such as `# wrong type raises TypeError` stays a comment;
+--   (b) it starts with two or more `#` and its first word is ANSWER, SOLUTION, MODEL or MISTAKE.
+local function looksLikeHiddenMarker(line)
+  local hashes, word = line:match("^%s*(#+)%s*(%a+)")
+  if not hashes then return false end
+  word = word:upper()
+  local base = word:gsub("S$", "")
+  if base == "RIGHT" or base == "WRONG" then
+    if #hashes == 1 then return line:match("^%s*#%s*%a+%s*#*%s*$") ~= nil end
+    return true
+  end
+  return #hashes >= 2 and (word == "ANSWER" or word == "SOLUTION" or word == "MODEL" or word == "MISTAKE")
+end
+
+-- In a block that uses the sections, any `## ... ##` line is held to the same rule (the author has opted in).
 local function looksLikeMarker(line)
   return line:match("^[ \t]*##+[ \t]*[^#]-[ \t]*##+[ \t]*\r?$") ~= nil and line:match("%a") ~= nil
 end
@@ -220,12 +236,13 @@ local function splitCode(code, where)
     ctm.fail("py-exercise: " .. where .. ": `## RIGHT ##` and `## WRONG ##` go after `## TESTS ##`, not before it (the code before it is shown to learners).")
   end
   local testLines, sections, current = {}, {}, nil
+  local usesSections = hasHiddenMarker(tests)
   for line in (tests .. "\n"):gmatch("(.-)\n") do
     local kind = hiddenKind(line)
-    if not kind and looksLikeMarker(line) and not isTestsMarker(line) then
+    if not kind and not isTestsMarker(line) and (looksLikeHiddenMarker(line) or (usesSections and looksLikeMarker(line))) then
       ctm.fail("py-exercise: " .. where .. ": the line `" .. trim(line) .. "` looks like a section marker, but the markers after `## TESTS ##` are exactly "
-        .. "`## RIGHT ##` and `## WRONG ##` (repeat `## WRONG ##` for each mistake; no numbers or other words). "
-        .. "If it is a comment in the tests, write it as an ordinary `# comment`.")
+        .. "`## RIGHT ##` and `## WRONG ##` (repeat `## WRONG ##` for each mistake; no numbers, other words or missing `##`). "
+        .. "If it is a comment in the tests, reword it so that it does not start like a marker.")
     end
     if kind then
       current = {kind = kind, lines = {}}
