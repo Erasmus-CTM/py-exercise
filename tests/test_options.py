@@ -20,6 +20,9 @@ RULES = [
     drift.Rule(LUA, 'cell', r"""\bopts\[["'](?P<key>[a-z][a-z-]*)["']\]"""),
     # ctm-libs reads the policy option of a cell: ctm.feedback.selection(el, opts)
     drift.Rule(LUA, 'cell', r"""\bfeedback\.selection\(el, opts\)""", key='feedback-policy'),
+    # ... and the context of a cell: ctm.feedback.context(el, opts) reads `context` and its alias `feedback-context`
+    drift.Rule(LUA, 'cell', r"""\bfeedback\.context\(el, opts\)""", key='context'),
+    drift.Rule(LUA, 'cell', r"""\bfeedback\.context\(el, opts\)""", key='feedback-context'),
 ]
 # Written by the code itself, never by an author: none at present.
 INTERNAL = set()
@@ -43,7 +46,7 @@ class Options(unittest.TestCase):
     def test_the_extraction_finds_the_options(self):
         found = {(read.where, read.key) for read in self.reads}
         for expected in (('cell', 'label'), ('cell', 'task'), ('cell', 'learner-level'), ('cell', 'feedback-language'),
-                         ('cell', 'feedback-policy'), ('settings', 'submission'), ('settings', 'forbidden-imports')):
+                         ('cell', 'feedback-policy'), ('cell', 'context'), ('cell', 'feedback-context'), ('settings', 'submission'), ('settings', 'forbidden-imports')):
             self.assertIn(expected, found)
 
     def test_an_option_the_code_reads_but_the_file_lacks_is_reported(self):

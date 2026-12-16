@@ -54,6 +54,11 @@ anchor. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8; 
 | `learner-level` | text | — | who the students are, for AI feedback, e.g. `first-year course` |
 | `feedback-language` | language tag | the page language | language of the AI feedback |
 | `save` | `true` / `false` | follows `py-exercise: save`, then the shared `ctm-assessment: save` | `false` does not keep this exercise's code in the browser; `true` keeps it |
+| `feedback-policy` | policy name | — | the AI feedback policy of this exercise |
+| `context`, `feedback-context` | comma-separated element IDs, `none` or `auto` | — | the learning context of AI feedback (see [Shared dependency and learning context](#shared-dependency-and-learning-context)); when both are set, `feedback-context` wins |
+
+A `#|` line whose name is not in this table is not an option of py-exercise. It is ignored, and the build says so with a warning that names the exercise and the
+option the name looks like (`#| forbiden-imports: os` is `forbidden-imports`). A site built with `ctm-assessment: strict: true` stops on the warning.
 
 ---
 

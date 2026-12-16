@@ -157,6 +157,21 @@ local function parseBlockOptions(text)
 end
 
 ----
+-- Helper: an option that options.yml does not list is a misspelling, and the exercise would be built without it.
+-- quarto.log.warning is the path that `ctm-assessment: strict: true` collects.
+----
+local function warnUnknownOptions(opts, divId)
+  local file = io.open(quarto.utils.resolve_path("options.yml"), "r")
+  if not file then return end
+  local text = file:read("*a")
+  file:close()
+  for _, option in ipairs(dofile(quarto.utils.resolve_path("option-names.lua")).unknown(opts, text)) do
+    quarto.log.warning("py-exercise: " .. (opts["label"] or divId) .. ": `#| " .. option.name .. "` is not an option of py-exercise"
+      .. (option.suggestion and (" (did you mean `" .. option.suggestion .. "`?)") or "") .. " and is ignored.")
+  end
+end
+
+----
 -- Helper: split on ## TESTS ## sentinel
 ----
 local function splitCode(code)
@@ -249,6 +264,7 @@ local function CodeBlock(el)
   local divId = "py-exercise-" .. exerciseCounter
 
   local code, opts = parseBlockOptions(el.text)
+  warnUnknownOptions(opts, divId)
   local starter, tests = splitCode(code)
   -- The umbrella collector receives exactly the fragments this component runs.
   -- It is initialized by the page hook, after this filter has been loaded.
