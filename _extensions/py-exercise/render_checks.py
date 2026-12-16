@@ -17,13 +17,15 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import types
 from pathlib import Path
 
 RUNTIME_FILE = Path(__file__).resolve().parent / 'py-exercise.js'
-TIME_LIMIT = 60  # seconds for one answer, where the system can interrupt (not on Windows)
+TIME_LIMIT = 60  # seconds for one answer
 
 # English texts for what `violations` and `run` report; the page shows the learner's language instead.
 MESSAGES = {
@@ -40,7 +42,10 @@ MESSAGES = {
 def browser_python(name, runtime=RUNTIME_FILE):
     """Return a Python snippet embedded in py-exercise.js as an array of JS string lines."""
     text = Path(runtime).read_text(encoding='utf-8')
-    body = re.search(r'var ' + name + r" = \[\n(.*?)\n\s*\]\.join\('\\n'\);", text, re.S).group(1)
+    found = re.search(r'var ' + name + r" = \[\n(.*?)\n\s*\]\.join\('\\n'\);", text, re.S)
+    if not found:
+        raise RuntimeError('%s was not found in %s (did its format change?)' % (name, runtime))
+    body = found.group(1)
     return '\n'.join(ast.literal_eval(line.strip().rstrip(',')) for line in body.splitlines() if line.strip())
 
 
@@ -79,43 +84,15 @@ def missing_modules(names):
     return missing
 
 
-class TimedOut(Exception):
-    pass
-
-
-@contextlib.contextmanager
-def time_limit(seconds):
-    try:
-        import signal
-        if not hasattr(signal, 'SIGALRM'):
-            raise ImportError
-    except ImportError:
-        yield
-        return
-
-    def interrupt(signum, frame):
-        raise TimedOut()
-    previous = signal.signal(signal.SIGALRM, interrupt)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous)
-
-
 def judge(module, exercise, code):
-    """Grade `code` as the page would. Returns (verdict, details): verdict is blocked, error, pass or fail."""
+    """Grade `code` as the page would. Returns (verdict, details): verdict is blocked, error, empty, pass or fail."""
     imports, keywords = exercise.get('forbidden-imports') or [], exercise.get('forbidden-keywords') or []
     if imports or keywords:
         found = module.violations(code, list(imports), list(keywords), MESSAGES)
         if found:
             return 'blocked', list(found)
-    try:
-        with time_limit(TIME_LIMIT), contextlib.redirect_stdout(io.StringIO()):
-            result = module.run(code, exercise.get('tests') or '', MESSAGES)
-    except TimedOut:
-        return 'error', ['it did not finish within %d seconds' % TIME_LIMIT]
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = module.run(code, exercise.get('tests') or '', MESSAGES)
     if result['student_error']:
         lines = [line for line in result['student_error'].strip().splitlines() if line.strip()]
         return 'error', [lines[-1] if lines else 'an error']
@@ -127,7 +104,49 @@ def judge(module, exercise, code):
     return ('fail', failed) if failed else ('pass', [])
 
 
-def check_exercise(module, exercise):
+RESULT_MARK = '\n@@py-exercise-result@@\n'
+
+
+def time_limit():
+    """Seconds one answer may run (60; PY_EXERCISE_CHECK_SECONDS changes it, for the tests)."""
+    try:
+        return float(os.environ.get('PY_EXERCISE_CHECK_SECONDS', TIME_LIMIT))
+    except ValueError:
+        return TIME_LIMIT
+
+
+def run_one():
+    """Child process: grade one answer (request on stdin) and write the verdict after a marker line."""
+    try:
+        request = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+        verdict = judge(browser_module(), request['exercise'], request['code'])
+    except BaseException as error:  # also what MODULE_PY lets through (an output limit, SystemExit)
+        verdict = ('error', ['%s: %s' % (type(error).__name__, error)])
+    sys.stdout.write(RESULT_MARK + json.dumps(verdict) + '\n')
+    sys.stdout.flush()
+
+
+def grade(exercise, code):
+    """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers."""
+    limit = time_limit()
+    request = json.dumps({'exercise': exercise, 'code': code}).encode('utf-8')
+    try:
+        done = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--one'], input=request,
+                              capture_output=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return 'error', ['it did not finish within %s seconds' % ('%g' % limit)]
+    text = done.stdout.decode('utf-8', 'replace')
+    if RESULT_MARK in text:
+        try:
+            verdict, details = json.loads(text.rsplit(RESULT_MARK, 1)[1])
+            return verdict, details
+        except ValueError:
+            pass
+    tail = ' '.join(done.stderr.decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
+    return 'error', ['the Python process ended without a result (exit code %s)%s' % (done.returncode, ': ' + tail if tail else '')]
+
+
+def check_exercise(exercise):
     label = exercise.get('label')
     wrong = list(exercise.get('wrong') or [])
     right = exercise.get('right')
@@ -139,7 +158,7 @@ def check_exercise(module, exercise):
         if not right.strip():
             problems.append('the model answer (## RIGHT ##) is empty.')
         else:
-            verdict, details = judge(module, exercise, right)
+            verdict, details = grade(exercise, right)
             if verdict == 'blocked':
                 problems.append('the model answer (## RIGHT ##) is blocked by a rule of the exercise: ' + '; '.join(details) + '.')
             elif verdict == 'error':
@@ -153,7 +172,7 @@ def check_exercise(module, exercise):
         if not code.strip():
             problems.append(name + ' is empty.')
             continue
-        if judge(module, exercise, code)[0] == 'pass':
+        if grade(exercise, code)[0] == 'pass':
             problems.append(name + ' passes all tests, so the tests accept a wrong answer.')
     return {'label': label, 'skipped': None, 'problems': problems}
 
@@ -161,13 +180,12 @@ def check_exercise(module, exercise):
 def main():
     try:
         request = json.loads(sys.stdin.buffer.read().decode('utf-8'))
-        module = browser_module()
-        results = [check_exercise(module, exercise) for exercise in request['exercises']]
+        results = [check_exercise(exercise) for exercise in request['exercises']]
         answer = {'results': results}
-    except Exception as error:  # the filter shows this and stops, instead of reading a traceback
+    except BaseException as error:  # the filter shows this and stops, instead of reading a traceback
         answer = {'error': '%s: %s' % (type(error).__name__, error)}
     sys.stdout.write(json.dumps(answer))
 
 
 if __name__ == '__main__':
-    main()
+    run_one() if sys.argv[1:] == ['--one'] else main()

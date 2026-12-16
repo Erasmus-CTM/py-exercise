@@ -190,6 +190,16 @@ local function hiddenKind(line)
   return nil
 end
 
+-- A line that looks like a section marker (`## ... ##`, with two or more # on each side) but is not exactly TESTS, RIGHT or WRONG.
+-- After `## TESTS ##` it is an error: it would be read as test code, and a model answer under it would reach the page.
+local function looksLikeMarker(line)
+  return line:match("^[ \t]*##+[ \t]*[^#]-[ \t]*##+[ \t]*\r?$") ~= nil and line:match("%a") ~= nil
+end
+
+local function isTestsMarker(line)
+  return line:match("^[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\r?$") ~= nil
+end
+
 local function hasHiddenMarker(text)
   for line in (text .. "\n"):gmatch("(.-)\n") do
     if hiddenKind(line) then return true end
@@ -212,6 +222,11 @@ local function splitCode(code, where)
   local testLines, sections, current = {}, {}, nil
   for line in (tests .. "\n"):gmatch("(.-)\n") do
     local kind = hiddenKind(line)
+    if not kind and looksLikeMarker(line) and not isTestsMarker(line) then
+      ctm.fail("py-exercise: " .. where .. ": the line `" .. trim(line) .. "` looks like a section marker, but the markers after `## TESTS ##` are exactly "
+        .. "`## RIGHT ##` and `## WRONG ##` (repeat `## WRONG ##` for each mistake; no numbers or other words). "
+        .. "If it is a comment in the tests, write it as an ordinary `# comment`.")
+    end
     if kind then
       current = {kind = kind, lines = {}}
       table.insert(sections, current)
@@ -243,13 +258,13 @@ end
 -- does not change when only a model answer or a typical mistake is edited.
 local function visibleText(text)
   local kept = {}
-  local afterTests = false
+  local afterTests, cut = false, false
   for line in (text .. "\n"):gmatch("(.-)\n") do
-    if afterTests and hiddenKind(line) then break end
-    if line:match("^[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\r?$") then afterTests = true end
+    if afterTests and hiddenKind(line) then cut = true; break end
+    if isTestsMarker(line) then afterTests = true end
     table.insert(kept, line)
   end
-  if not afterTests then return text end
+  if not cut then return text end
   return (table.concat(kept, "\n"):gsub("%s+$", ""))
 end
 
@@ -267,6 +282,12 @@ local function pythonCommands()
   return commands
 end
 
+-- A command that is not installed: pandoc.pipe raises a spawn error (not a table), or the shell reports 127 (Windows: 9009).
+local function notFound(err)
+  if type(err) ~= "table" then return true end
+  return err.error_code == 127 or err.error_code == 9009
+end
+
 local function runRenderChecks()
   if #renderChecks == 0 then return end
   local input = quarto.json.encode({exercises = renderChecks})
@@ -275,13 +296,21 @@ local function runRenderChecks()
   for _, command in ipairs(pythonCommands()) do
     local ok, result = pcall(pandoc.pipe, command, {script}, input)
     if ok then output = result; break end
+    if not notFound(result) then
+      -- Python started and the check itself crashed: another Python would only repeat it.
+      ctm.fail("py-exercise: the check of the model answers and typical mistakes crashed (" .. command .. ": " .. tostring(result) .. "). "
+        .. "Its error output is printed above.")
+    end
     table.insert(failures, command)
   end
   if not output then
     ctm.fail("py-exercise: the exercises with `## RIGHT ##` or `## WRONG ##` sections need Python at render time, and none started (tried "
       .. table.concat(failures, ", ") .. "). Install Python, or set QUARTO_PYTHON to it.")
   end
-  local answer = quarto.json.decode(output)
+  local decoded, answer = pcall(quarto.json.decode, output)
+  if not decoded or type(answer) ~= "table" then
+    ctm.fail("py-exercise: the check of the model answers and typical mistakes gave an answer that could not be read: " .. tostring(output):sub(1, 300))
+  end
   if answer.error then
     ctm.fail("py-exercise: the model answers and typical mistakes could not be run: " .. tostring(answer.error))
   end
@@ -376,6 +405,8 @@ local function CodeBlock(el)
   if not isExerciseBlock(el) then return el end
   if not quarto.doc.is_format("html") then
     -- Other formats print the block as it is, but never a model answer or a typical mistake.
+    local code, options = parseBlockOptions(el.text)
+    splitCode(code, options["label"] or "an exercise")  -- the same placement checks as for HTML
     el.text = visibleText(el.text)
     return el
   end

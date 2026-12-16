@@ -282,16 +282,25 @@ renders. The render stops with a message naming the exercise if
 A typical mistake that a rule blocks is fine: the rule did its job. The sections are never written
 to the page; learners see only the starter code and the tests. They go after `## TESTS ##`: a
 marker before it, or in a block without it, stops the render, because the code would otherwise be
-shown to learners.
+shown to learners. After `## TESTS ##`, a line that looks like a marker but is not exactly
+`## RIGHT ##` or `## WRONG ##` (for example `## WRONG 1 ##`, `## RIGHT ANSWER ##` or
+`### RIGHT ###`) also stops the render and names the line; the same checks run when the page is
+rendered to other formats. A comment in the tests that happens to look like this (`## note ##`)
+must be written as an ordinary `# note`.
 
-Python for the check is `QUARTO_PYTHON` if set, otherwise `python3`, `python` or `py`. An exercise
-whose answers or tests import a package that this Python does not have (for example numpy or
+Each answer runs as ordinary Python on the machine that renders, in the project folder and with
+the rights of the person rendering, in its own Python process; nothing is sandboxed. An answer
+that runs longer than 60 seconds is stopped and counts as an error. Python for the check is
+`QUARTO_PYTHON` if set, otherwise `python3`, `python` or `py`; a Python that is not installed is
+skipped for the next one, but one that starts and crashes stops the render. An exercise whose
+answers or tests import a package that this Python does not have (for example numpy or
 matplotlib) is not run; the render prints a note naming the package and goes on. Install the
 package to have that exercise checked too. Exercises without these sections need no Python and
 are not changed.
 
-`code-tools: source: true` puts the whole `.qmd` file on the page, including these sections. Do
-not use it on a page with model answers that learners should not see.
+`code-tools: true` and `code-tools: source: true` put the whole `.qmd` file on the page,
+including these sections. Do not use them on a page with model answers that learners should not
+see.
 
 ---
 

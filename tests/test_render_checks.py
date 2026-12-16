@@ -1,6 +1,7 @@
 """The render-time checks of `## RIGHT ##` and `## WRONG ##` (_extensions/py-exercise/render_checks.py)."""
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -25,7 +26,7 @@ def exercise(**kwargs):
 
 
 def check(**kwargs):
-    return render_checks.check_exercise(render_checks.browser_module(), exercise(**kwargs))
+    return render_checks.check_exercise(exercise(**kwargs))
 
 
 class RenderChecks(unittest.TestCase):
@@ -63,6 +64,34 @@ class RenderChecks(unittest.TestCase):
             self.assertEqual(check(**numpy_exercise), {'label': 'add', 'skipped': 'numpy', 'problems': []})
         if importlib.util.find_spec('numpy'):
             self.assertEqual(check(**numpy_exercise)['problems'], [])
+
+    def test_a_looping_answer_ends_at_the_time_limit_and_the_next_answer_is_still_judged(self):
+        loop = 'def add(a, b):\n    while True:\n        pass'
+        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '2'}):
+            looping_mistake = check(wrong=[loop, 'def add(a, b):\n    return a + b + 0'])
+            looping_model = check(right=loop, wrong=[])
+        self.assertEqual(len(looping_mistake['problems']), 1)
+        self.assertIn('typical mistake 2', looping_mistake['problems'][0])  # 1 (the loop) is rejected, 2 passes
+        self.assertIn('did not finish within 2 seconds', looping_model['problems'][0])
+
+    def test_an_answer_that_kills_its_process_or_floods_the_output_is_reported_not_a_crash(self):
+        for code in ('import os\nos._exit(0)', 'while True:\n    print("x" * 1000)', 'import sys\nsys.__stdout__.write("junk")\nraise SystemExit'):
+            with self.subTest(code=code):
+                with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '20'}):
+                    self.assertEqual(check(right=ADD, wrong=[code])['problems'], [])
+
+    def test_one_answer_cannot_change_how_the_next_is_judged(self):
+        patch = 'import builtins\nbuiltins.abs = None\nimport math\nmath.pi = 3\ndef add(a, b):\n    return a - b'
+        self.assertEqual(check(right=ADD, wrong=[patch, 'def add(a, b):\n    return a - b'])['problems'], [])
+        self.assertEqual(check(right=ADD, wrong=['def add(a, b):\n    return a - b'])['problems'], [])
+
+    def test_a_reformatted_py_exercise_js_gives_a_clear_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder) / 'py-exercise.js'
+            runtime.write_text('var other = [];\n')
+            with self.assertRaisesRegex(RuntimeError, 'MODULE_PY was not found'):
+                render_checks.browser_python('MODULE_PY', runtime)
 
     def test_the_script_reads_a_request_and_answers_in_json(self):
         done = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps({'exercises': [exercise()]}).encode(), capture_output=True)

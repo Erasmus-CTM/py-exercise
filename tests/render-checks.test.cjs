@@ -40,9 +40,66 @@ test('an exercise whose model answer passes and whose mistakes fail renders, and
   assert.doesNotMatch(r.output, /RIGHT|WRONG|return a \+ b|return a - b|return 3/);
 });
 
-test('without the sections nothing changes: no Python is needed', { skip }, () => {
-  const r = render(block(STARTER), { env: { QUARTO_PYTHON: '/nonexistent/python'} });
+// A python3/python on PATH that records every start and fails, to show whether Python is started.
+function fakePython() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-fakepy-'));
+  const log = path.join(dir, 'calls.log');
+  for (const name of ['python3', 'python', 'py']) {
+    fs.writeFileSync(path.join(dir, name), '#!/bin/sh\necho "' + name + '" >> "' + log + '"\nexit 99\n', { mode: 0o755 });
+  }
+  return { dir, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) };
+}
+
+test('without the sections nothing changes: Python is never started', { skip }, () => {
+  const fake = fakePython();
+  const r = render(block(STARTER), { env: { PATH: fake.dir + path.delimiter + process.env.PATH, QUARTO_PYTHON: '' } });
   assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fake.calls(), []);
+  const withSections = render(block(STARTER + RIGHT), { env: { PATH: fake.dir + path.delimiter + process.env.PATH, QUARTO_PYTHON: '' } });
+  assert.notEqual(withSections.status, 0, 'a Python that crashes stops the render');
+  assert.match(withSections.stderr, /crashed/);
+  assert.deepEqual(fake.calls(), ['python3'], 'a crash is not repeated under another Python');
+});
+
+test('a Python that is not installed is skipped for the next one', { skip }, () => {
+  const r = render(block(STARTER + RIGHT + WRONG_SUB), { env: { QUARTO_PYTHON: '/nonexistent/python' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('a block text with trailing whitespace keeps the revision it had without the feature', { skip }, () => {
+  const source = text => render(text).output.match(/data-ctm-source="([0-9a-f]+)"/)[1];
+  assert.equal(source('```{.py-exercise}\n#| label: trailing-space\ndef f(x):\n    pass\n## TESTS ##\nassert f(1) == 2   \n```\n'), '51ee7b8f54c37720');
+  assert.equal(source('```{.py-exercise}\n#| label: trailing-blank-line\ndef f(x):\n    pass\n## TESTS ##\nassert f(1) == 2\n    \n```\n'), 'ef2134f4e942f70a');
+});
+
+test('editing a model answer does not change the revision of the exercise', { skip }, () => {
+  const source = text => render(text).output.match(/data-ctm-source="([0-9a-f]+)"/)[1];
+  assert.equal(source(block(STARTER + RIGHT + WRONG_SUB)), source(block(STARTER + RIGHT.replace('a + b', 'b + a') + WRONG_SUB + WRONG_CONST)));
+});
+
+test('a line that looks like a section marker but is not one stops the render and is named', { skip }, () => {
+  for (const marker of ['## WRONG 1 ##', '## RIGHT ANSWER ##', '### RIGHT ###', '## SOLUTION ##']) {
+    const r = render(block(STARTER + RIGHT + marker + '\ndef add(a, b):\n    return a - b\n'));
+    assert.notEqual(r.status, 0, marker);
+    assert.ok(r.stderr.includes('`' + marker + '`'), marker + ': ' + r.stderr);
+    assert.equal(r.output, '', marker);
+  }
+});
+
+test('the same checks stop other formats, and they never print a misplaced answer', { skip }, () => {
+  for (const code of ['def add(a, b):\n    pass\n' + RIGHT, STARTER + RIGHT + '## WRONG 1 ##\ndef add(a, b):\n    return 1\n']) {
+    const r = render(block(code), { format: 'gfm' });
+    assert.notEqual(r.status, 0);
+    assert.equal(r.output, '');
+  }
+});
+
+test('a typical mistake with an endless loop is stopped at the time limit', { skip }, () => {
+  const loop = '## WRONG ##\ndef add(a, b):\n    while True:\n        pass\n';
+  const r = render(block(STARTER + RIGHT + loop + WRONG_PASSING), { env: { PY_EXERCISE_CHECK_SECONDS: '3' } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /typical mistake 2 \(## WRONG ##\) passes all tests/);
+  assert.doesNotMatch(r.stderr, /typical mistake 1/);
 });
 
 test('a model answer that fails a test stops the render and names the test', { skip }, () => {
