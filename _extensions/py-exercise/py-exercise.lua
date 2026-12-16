@@ -46,6 +46,9 @@ end
 --   assert add(0, 0) == 0, "add(0, 0) sollte 0 ergeben"
 --   ```
 --
+-- Optional, after the tests: `## RIGHT ##` (a model answer) and `## WRONG ##` (a typical mistake, once for each).
+-- They are run at render time and never reach the page.
+--
 -- Global options in YAML front matter:
 --
 --   py-exercise:
@@ -172,15 +175,130 @@ local function warnUnknownOptions(opts, divId)
 end
 
 ----
--- Helper: split on ## TESTS ## sentinel
+-- Helper: split on ## TESTS ## sentinel. After the tests, `## RIGHT ##` and `## WRONG ##` start hidden sections (a model
+-- answer, and a typical mistake for each `## WRONG ##`). They are returned as a third value and are not part of the tests.
+-- A marker before `## TESTS ##`, or in a block without it, is an error: the code after it would be shown to learners.
 ----
-local function splitCode(code)
+local function trim(text)
+  return text:match("^%s*(.-)%s*$")
+end
+
+local function hiddenKind(line)
+  local word = line:match("^[ \t]*##[ \t]*(%a+)[ \t]*##[ \t]*\r?$")
+  word = word and word:upper()
+  if word == "RIGHT" or word == "WRONG" then return word end
+  return nil
+end
+
+local function hasHiddenMarker(text)
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if hiddenKind(line) then return true end
+  end
+  return false
+end
+
+local function splitCode(code, where)
   local starter, tests =
     code:match("^(.-)\n[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\n(.-)$")
-  if starter then
-    return starter:match("^%s*(.-)%s*$"), tests:match("^%s*(.-)%s*$")
+  if not starter then
+    if hasHiddenMarker(code) then
+      ctm.fail("py-exercise: " .. where .. ": `## RIGHT ##` and `## WRONG ##` go after `## TESTS ##`; this exercise has no `## TESTS ##` line.")
+    end
+    return trim(code), "", nil
   end
-  return code:match("^%s*(.-)%s*$"), ""
+  if hasHiddenMarker(starter) then
+    ctm.fail("py-exercise: " .. where .. ": `## RIGHT ##` and `## WRONG ##` go after `## TESTS ##`, not before it (the code before it is shown to learners).")
+  end
+  local testLines, sections, current = {}, {}, nil
+  for line in (tests .. "\n"):gmatch("(.-)\n") do
+    local kind = hiddenKind(line)
+    if kind then
+      current = {kind = kind, lines = {}}
+      table.insert(sections, current)
+    elseif current then
+      table.insert(current.lines, line)
+    else
+      table.insert(testLines, line)
+    end
+  end
+  local hidden = nil
+  if #sections > 0 then
+    hidden = {wrong = {}}
+    for _, section in ipairs(sections) do
+      local text = trim(table.concat(section.lines, "\n"))
+      if section.kind == "RIGHT" then
+        if hidden.right ~= nil then
+          ctm.fail("py-exercise: " .. where .. ": there is more than one `## RIGHT ##` section; an exercise has one model answer.")
+        end
+        hidden.right = text
+      else
+        table.insert(hidden.wrong, text)
+      end
+    end
+  end
+  return trim(starter), trim(table.concat(testLines, "\n")), hidden
+end
+
+-- The block text without the hidden sections (the whole text when there are none), so that the revision of an exercise
+-- does not change when only a model answer or a typical mistake is edited.
+local function visibleText(text)
+  local kept = {}
+  local afterTests = false
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if afterTests and hiddenKind(line) then break end
+    if line:match("^[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\r?$") then afterTests = true end
+    table.insert(kept, line)
+  end
+  if not afterTests then return text end
+  return (table.concat(kept, "\n"):gsub("%s+$", ""))
+end
+
+----
+-- Hidden sections, run at render time by render_checks.py in native Python (the browser's own `violations` and `run`).
+-- The exercises are collected while the blocks are read and checked in one Python start after the last one.
+----
+local renderChecks = {}
+
+local function pythonCommands()
+  local commands = {}
+  local chosen = os.getenv("QUARTO_PYTHON")
+  if chosen and chosen ~= "" then table.insert(commands, chosen) end
+  for _, name in ipairs({"python3", "python", "py"}) do table.insert(commands, name) end
+  return commands
+end
+
+local function runRenderChecks()
+  if #renderChecks == 0 then return end
+  local input = quarto.json.encode({exercises = renderChecks})
+  local script = quarto.utils.resolve_path("render_checks.py")
+  local output, failures = nil, {}
+  for _, command in ipairs(pythonCommands()) do
+    local ok, result = pcall(pandoc.pipe, command, {script}, input)
+    if ok then output = result; break end
+    table.insert(failures, command)
+  end
+  if not output then
+    ctm.fail("py-exercise: the exercises with `## RIGHT ##` or `## WRONG ##` sections need Python at render time, and none started (tried "
+      .. table.concat(failures, ", ") .. "). Install Python, or set QUARTO_PYTHON to it.")
+  end
+  local answer = quarto.json.decode(output)
+  if answer.error then
+    ctm.fail("py-exercise: the model answers and typical mistakes could not be run: " .. tostring(answer.error))
+  end
+  local problems = {}
+  for _, result in ipairs(answer.results or {}) do
+    if result.skipped and result.skipped ~= "" then
+      quarto.log.output("py-exercise: " .. result.label .. ": the model answer and typical mistakes were not run, because "
+        .. result.skipped .. " is not installed for the Python that renders this page.")
+    end
+    for _, problem in ipairs(result.problems or {}) do
+      table.insert(problems, "  - " .. result.label .. ": " .. problem)
+    end
+  end
+  if #problems > 0 then
+    ctm.fail("py-exercise: the exercise does not agree with its model answer and typical mistakes:\n" .. table.concat(problems, "\n")
+      .. "\nFix the exercise (its tests, rules, or the answers after `## TESTS ##`).")
+  end
 end
 
 ----
@@ -255,8 +373,12 @@ local function isExerciseBlock(b)
 end
 
 local function CodeBlock(el)
-  if not quarto.doc.is_format("html") then return el end
   if not isExerciseBlock(el) then return el end
+  if not quarto.doc.is_format("html") then
+    -- Other formats print the block as it is, but never a model answer or a typical mistake.
+    el.text = visibleText(el.text)
+    return el
+  end
 
   ensureExerciseSetup()
 
@@ -265,7 +387,7 @@ local function CodeBlock(el)
 
   local code, opts = parseBlockOptions(el.text)
   warnUnknownOptions(opts, divId)
-  local starter, tests = splitCode(code)
+  local starter, tests, hidden = splitCode(code, opts["label"] or divId)
   -- The umbrella collector receives exactly the fragments this component runs.
   -- It is initialized by the page hook, after this filter has been loaded.
   local imports = rawget(_G, "__ctmAuthorImports")
@@ -296,11 +418,18 @@ local function CodeBlock(el)
   -- The unchanged code block can be checked under different page-wide rules.
   -- Mark that saved result outdated before a learner explicitly checks again.
   local source = pandoc.utils.sha1(quarto.json.encode({
-    el.text, sortedRules(forbiddenImports), sortedRules(forbiddenKeywords)
+    visibleText(el.text), sortedRules(forbiddenImports), sortedRules(forbiddenKeywords)
   })):sub(1, 16)
   local storage = ctm.ui.exercise({
     component = "py-exercise", id = opts["label"], block = el, source = source, save = opts["save"],
   })
+
+  if hidden then
+    table.insert(renderChecks, {
+      label = opts["label"] or divId, ["forbidden-imports"] = forbiddenImports, ["forbidden-keywords"] = forbiddenKeywords,
+      tests = tests, right = hidden.right, wrong = hidden.wrong,
+    })
+  end
 
   -- Per-cell show-hints: "false" disables hints; anything else (or absent) keeps global default
   local cellShowTestHints = globalShowTestHints
@@ -397,6 +526,11 @@ return {
       return doc
     end },
   { CodeBlock = CodeBlock },
+  { Pandoc = function(doc)
+      if not quarto.doc.is_format("html") then return doc end
+      runRenderChecks()
+      return doc
+    end },
   { Pandoc = function(doc)
       if not quarto.doc.is_format("html") then return doc end
       return ctm.ui.finalize(doc)

@@ -1,0 +1,173 @@
+"""Run an exercise's model answer and typical mistakes in native Python at render time.
+
+py-exercise.lua starts this file when an exercise has `## RIGHT ##` / `## WRONG ##` sections after
+`## TESTS ##`. It reads one JSON request on stdin and writes one JSON answer on stdout.
+
+The checks are the ones the browser runs: `violations` and `run` are read from the Python text that
+py-exercise.js installs in Pyodide (MODULE_PY), so a model answer is judged exactly as a learner's
+answer is. This file is also imported by tests/test_example_checks.py (browser_python, browser_module).
+
+Request:  {"exercises": [{"label": "...", "forbidden-imports": [...], "forbidden-keywords": [...],
+                          "tests": "...", "right": "..." or null, "wrong": ["...", ...]}]}
+Answer:   {"results": [{"label": "...", "skipped": "numpy" or null, "problems": ["...", ...]}]}
+          or {"error": "..."} when the request could not be read.
+"""
+import ast
+import contextlib
+import importlib.util
+import io
+import json
+import re
+import sys
+import types
+from pathlib import Path
+
+RUNTIME_FILE = Path(__file__).resolve().parent / 'py-exercise.js'
+TIME_LIMIT = 60  # seconds for one answer, where the system can interrupt (not on Windows)
+
+# English texts for what `violations` and `run` report; the page shows the learner's language instead.
+MESSAGES = {
+    'forbidden_import': "Forbidden import: '{}'",
+    'forbidden_function': "Forbidden function: '{}'",
+    'forbidden_method': "Forbidden method: '.{}'",
+    'forbidden_keyword': "Forbidden keyword: '{}'",
+    'assertion_failed': 'Assertion failed',
+    'test_error': 'Error: {}',
+    'syntax_error': 'Syntax error in tests: {}',
+}
+
+
+def browser_python(name, runtime=RUNTIME_FILE):
+    """Return a Python snippet embedded in py-exercise.js as an array of JS string lines."""
+    text = Path(runtime).read_text(encoding='utf-8')
+    body = re.search(r'var ' + name + r" = \[\n(.*?)\n\s*\]\.join\('\\n'\);", text, re.S).group(1)
+    return '\n'.join(ast.literal_eval(line.strip().rstrip(',')) for line in body.splitlines() if line.strip())
+
+
+def browser_module(runtime=RUNTIME_FILE):
+    """The private module py-exercise.js installs in Pyodide (MODULE_PY)."""
+    module = types.ModuleType('_ctm_py_exercise')
+    exec(browser_python('MODULE_PY', runtime), module.__dict__)
+    return module
+
+
+def imported_modules(*sources):
+    """Top-level names of the modules that the given code imports (code that does not parse adds none)."""
+    names = set()
+    for source in sources:
+        try:
+            tree = ast.parse(source or '')
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names.update(alias.name.split('.')[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names.add(node.module.split('.')[0])
+    return names
+
+
+def missing_modules(names):
+    missing = []
+    for name in sorted(names):
+        try:
+            found = importlib.util.find_spec(name) is not None
+        except (ImportError, ValueError):
+            found = False
+        if not found:
+            missing.append(name)
+    return missing
+
+
+class TimedOut(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    try:
+        import signal
+        if not hasattr(signal, 'SIGALRM'):
+            raise ImportError
+    except ImportError:
+        yield
+        return
+
+    def interrupt(signum, frame):
+        raise TimedOut()
+    previous = signal.signal(signal.SIGALRM, interrupt)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def judge(module, exercise, code):
+    """Grade `code` as the page would. Returns (verdict, details): verdict is blocked, error, pass or fail."""
+    imports, keywords = exercise.get('forbidden-imports') or [], exercise.get('forbidden-keywords') or []
+    if imports or keywords:
+        found = module.violations(code, list(imports), list(keywords), MESSAGES)
+        if found:
+            return 'blocked', list(found)
+    try:
+        with time_limit(TIME_LIMIT), contextlib.redirect_stdout(io.StringIO()):
+            result = module.run(code, exercise.get('tests') or '', MESSAGES)
+    except TimedOut:
+        return 'error', ['it did not finish within %d seconds' % TIME_LIMIT]
+    if result['student_error']:
+        lines = [line for line in result['student_error'].strip().splitlines() if line.strip()]
+        return 'error', [lines[-1] if lines else 'an error']
+    tests = result['tests']
+    if not tests:
+        return 'empty', []
+    failed = ['test %d%s' % (number, ': ' + test['message'] if test.get('message') else '')
+              for number, test in enumerate(tests, 1) if not test['passed']]
+    return ('fail', failed) if failed else ('pass', [])
+
+
+def check_exercise(module, exercise):
+    label = exercise.get('label')
+    wrong = list(exercise.get('wrong') or [])
+    right = exercise.get('right')
+    missing = missing_modules(imported_modules(right, *wrong, exercise.get('tests')))
+    if missing:
+        return {'label': label, 'skipped': ', '.join(missing), 'problems': []}
+    problems = []
+    if right is not None:
+        if not right.strip():
+            problems.append('the model answer (## RIGHT ##) is empty.')
+        else:
+            verdict, details = judge(module, exercise, right)
+            if verdict == 'blocked':
+                problems.append('the model answer (## RIGHT ##) is blocked by a rule of the exercise: ' + '; '.join(details) + '.')
+            elif verdict == 'error':
+                problems.append('the model answer (## RIGHT ##) stops with an error: ' + details[0] + '.')
+            elif verdict == 'empty':
+                problems.append('the exercise has no test, so the model answer (## RIGHT ##) cannot pass one.')
+            elif verdict == 'fail':
+                problems.append('the model answer (## RIGHT ##) fails ' + '; '.join(details) + '.')
+    for number, code in enumerate(wrong, 1):
+        name = 'typical mistake %d (## WRONG ##)' % number
+        if not code.strip():
+            problems.append(name + ' is empty.')
+            continue
+        if judge(module, exercise, code)[0] == 'pass':
+            problems.append(name + ' passes all tests, so the tests accept a wrong answer.')
+    return {'label': label, 'skipped': None, 'problems': problems}
+
+
+def main():
+    try:
+        request = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+        module = browser_module()
+        results = [check_exercise(module, exercise) for exercise in request['exercises']]
+        answer = {'results': results}
+    except Exception as error:  # the filter shows this and stops, instead of reading a traceback
+        answer = {'error': '%s: %s' % (type(error).__name__, error)}
+    sys.stdout.write(json.dumps(answer))
+
+
+if __name__ == '__main__':
+    main()

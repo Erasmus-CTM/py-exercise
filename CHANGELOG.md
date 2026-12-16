@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **An exercise can carry a model answer and typical mistakes that are checked when the page is built (opt-in).** After `## TESTS ##`, `## RIGHT ##` holds a correct answer and each `## WRONG ##` a typical mistake. At render time they are run in Python with the same `violations` and `run` code the browser uses (`render_checks.py` reads it from `py-exercise.js`). The render stops, as for any other error of the extension, if the model answer is blocked by a rule or fails a test, or if a mistake passes all tests. The sections are never written to the page, and the exercise's revision ignores them. Exercises that import a package the build's Python does not have (numpy, matplotlib, ...) are skipped with a note. Exercises without the sections are unchanged. Tests: `tests/render-checks.test.cjs`, `tests/test_render_checks.py`.
 - **A `#|` option that py-exercise does not know is reported.** `#| forbiden-imports: os` was ignored without a word: the exercise was built with nothing forbidden.
   The build now warns, naming the exercise and the option the name looks like (`did you mean forbidden-imports?`), and `ctm-assessment: strict: true` stops on the warning like on any other.
   The names that count are the `where: cell` entries of `options.yml`, read by `option-names.lua`. `context` and `feedback-context`, which ctm-libs reads from every cell, were missing from

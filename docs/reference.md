@@ -246,6 +246,53 @@ whether a test failed, without a hint as to why. Output printed by the
 student's code is shown above the results; output printed while the tests run
 is not shown, so capture it in the test if it should be checked.
 
+## Checked model answers (optional)
+
+An exercise can carry its own model answer and typical mistakes, and the build then checks that
+the tests tell them apart. After `## TESTS ##`, add `## RIGHT ##` (one correct answer) and
+`## WRONG ##` (one typical mistake; repeat the line for each further mistake):
+
+````markdown
+```{.py-exercise}
+#| label: add
+def add(a, b):
+    pass
+## TESTS ##
+assert add(1, 2) == 3
+assert add(0, 0) == 0
+## RIGHT ##
+def add(a, b):
+    return a + b
+## WRONG ##
+def add(a, b):
+    return a - b
+## WRONG ##
+def add(a, b):
+    return 3
+```
+````
+
+When the page is rendered, each answer is run with the same checks the browser runs (the rules
+`forbidden-imports` and `forbidden-keywords`, then the tests), in Python on the machine that
+renders. The render stops with a message naming the exercise if
+
+- the model answer is blocked by a rule, stops with an error, or fails a test, or
+- a typical mistake passes all tests.
+
+A typical mistake that a rule blocks is fine: the rule did its job. The sections are never written
+to the page; learners see only the starter code and the tests. They go after `## TESTS ##`: a
+marker before it, or in a block without it, stops the render, because the code would otherwise be
+shown to learners.
+
+Python for the check is `QUARTO_PYTHON` if set, otherwise `python3`, `python` or `py`. An exercise
+whose answers or tests import a package that this Python does not have (for example numpy or
+matplotlib) is not run; the render prints a note naming the package and goes on. Install the
+package to have that exercise checked too. Exercises without these sections need no Python and
+are not changed.
+
+`code-tools: source: true` puts the whole `.qmd` file on the page, including these sections. Do
+not use it on a page with model answers that learners should not see.
+
 ---
 
 ## Full Example
