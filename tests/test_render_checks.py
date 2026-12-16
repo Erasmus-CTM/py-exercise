@@ -94,10 +94,14 @@ class RenderChecks(unittest.TestCase):
         self.assertNotIn('..', loud)
 
     @unittest.skipUnless(os.name == 'posix' and subprocess.run(['sh', '-c', 'command -v pgrep'], capture_output=True).returncode == 0, 'needs POSIX and pgrep')
-    def test_a_process_started_by_an_answer_does_not_fail_the_answer_and_is_stopped(self):
+    def test_a_process_started_by_an_answer_does_not_fail_the_answer_or_make_it_wait_and_is_stopped(self):
+        import time
         background = 'import subprocess\nsubprocess.Popen(["sleep", "31.7"])\n' + ADD
-        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '3'}):
+        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '60'}):
+            started = time.time()
             self.assertEqual(check(right=background)['problems'], [])
+            elapsed = time.time() - started
+        self.assertLess(elapsed, 20, 'the verdict is used as soon as it is written, not after the time limit')
         self.assertNotEqual(subprocess.run(['pgrep', '-f', 'sleep 31.7'], capture_output=True).returncode, 0, 'the background process is gone')
 
     def test_a_reformatted_py_exercise_js_gives_a_clear_error(self):

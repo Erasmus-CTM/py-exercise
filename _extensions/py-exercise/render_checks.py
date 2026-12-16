@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -139,21 +140,53 @@ def stop_group(process):
 
 
 def grade(exercise, code):
-    """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers."""
+    """Grade one answer in its own Python process: a loop, a crash or a change to modules cannot reach the other answers.
+
+    The verdict is read as soon as the process has written it; the process and anything it started are stopped then.
+    """
     limit = time_limit()
     request = json.dumps({'exercise': exercise, 'code': code}).encode('utf-8')
     options = {'start_new_session': True} if os.name == 'posix' else {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
     process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--one'], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
-    timed_out = False
+    out, err = bytearray(), bytearray()
+    finished = threading.Event()
+    mark = RESULT_MARK.encode()
+
+    def pump(stream, buffer, watch):
+        while True:
+            data = stream.read1(65536)
+            if not data:
+                break
+            buffer.extend(data)
+            if watch and mark in buffer and buffer.endswith(b'\n'):
+                finished.set()
+        if watch:
+            finished.set()
+
+    threads = [threading.Thread(target=pump, args=(process.stdout, out, True), daemon=True),
+               threading.Thread(target=pump, args=(process.stderr, err, False), daemon=True)]
+    for thread in threads:
+        thread.start()
     try:
-        stdout, stderr = process.communicate(request, timeout=limit)
+        process.stdin.write(request)
+        process.stdin.close()
+    except OSError:
+        pass
+    timed_out = not finished.wait(limit)
+    stop_group(process)  # also what an answer started in the background
+    try:
+        process.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        timed_out = True
-    stop_group(process)  # also what an answer started in the background (a process that holds the pipes open)
-    if timed_out:
-        stdout, stderr = process.communicate()
-    text = stdout.decode('utf-8', 'replace')
+        pass
+    for thread in threads:
+        thread.join(timeout=5)
+    for stream in (process.stdout, process.stderr):
+        try:
+            stream.close()
+        except OSError:
+            pass
+    text = bytes(out).decode('utf-8', 'replace')
     if RESULT_MARK in text:  # a verdict that was written before the time ran out counts
         try:
             verdict, details = json.loads(text.rsplit(RESULT_MARK, 1)[1])
@@ -162,7 +195,7 @@ def grade(exercise, code):
             pass
     if timed_out:
         return 'error', ['it did not finish within %s seconds' % ('%g' % limit)]
-    tail = ' '.join(stderr.decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
+    tail = ' '.join(bytes(err).decode('utf-8', 'replace').strip().splitlines()[-3:])[-300:]
     return 'error', ['the Python process ended without a result (exit code %s)%s' % (process.returncode, ': ' + tail if tail else '')]
 
 

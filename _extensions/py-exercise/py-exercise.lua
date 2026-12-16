@@ -183,7 +183,13 @@ local function trim(text)
   return text:match("^%s*(.-)%s*$")
 end
 
+-- A no-break space (U+00A0, typed with Option or AltGr + Space on some keyboards) counts as a space in a marker line.
+local function plain(line)
+  return (line:gsub("\194\160", " "))
+end
+
 local function hiddenKind(line)
+  line = plain(line)
   local word = line:match("^[ \t]*##[ \t]*(%a+)[ \t]*##[ \t]*\r?$")
   word = word and word:upper()
   if word == "RIGHT" or word == "WRONG" then return word end
@@ -196,12 +202,14 @@ end
 --       that word and `#`s, so a comment such as `# wrong type raises TypeError` stays a comment;
 --   (b) it starts with two or more `#` and its first word is ANSWER, SOLUTION, MODEL or MISTAKE.
 local function looksLikeHiddenMarker(line)
-  local hashes, word = line:match("^%s*(#+)%s*(%a+)")
+  line = plain(line)
+  local hashes, typed = line:match("^%s*(#+)%s*(%a+)")
   if not hashes then return false end
-  word = word:upper()
+  local word = typed:upper()
   local base = word:gsub("S$", "")
   if base == "RIGHT" or base == "WRONG" then
-    if #hashes == 1 then return line:match("^%s*#%s*%a+%s*#*%s*$") ~= nil end
+    -- A single `#` is a marker when the line holds nothing else, or when the first word is in capitals (`# RIGHT:`, `# WRONG 1`).
+    if #hashes == 1 then return typed == word or line:match("^%s*#%s*%a+%s*#*%s*$") ~= nil end
     return true
   end
   return #hashes >= 2 and (word == "ANSWER" or word == "SOLUTION" or word == "MODEL" or word == "MISTAKE")
@@ -209,10 +217,12 @@ end
 
 -- In a block that uses the sections, any `## ... ##` line is held to the same rule (the author has opted in).
 local function looksLikeMarker(line)
+  line = plain(line)
   return line:match("^[ \t]*##+[ \t]*[^#]-[ \t]*##+[ \t]*\r?$") ~= nil and line:match("%a") ~= nil
 end
 
 local function isTestsMarker(line)
+  line = plain(line)
   return line:match("^[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\r?$") ~= nil
 end
 

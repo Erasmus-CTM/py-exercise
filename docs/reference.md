@@ -298,9 +298,9 @@ to the page; learners see only the starter code and the tests. They go after `##
 marker before it, or in a block without it, stops the render, because the code would otherwise be
 shown to learners. After `## TESTS ##`, a line that is meant as a marker but is not exactly
 `## RIGHT ##` or `## WRONG ##` also stops the render and names the line: for example `## WRONG 1 ##`,
-`## RIGHT`, `# RIGHT`, `#RIGHT#`, `## RIGHT ##:` or `## SOLUTION ##` (a line that starts with `#`
-and whose first word is RIGHT or WRONG; or with `##` and a first word of ANSWER, SOLUTION, MODEL
-or MISTAKE). An ordinary comment such as `# wrong type raises TypeError` is fine. In a block that
+`## RIGHT`, `# RIGHT`, `# RIGHT:`, `#RIGHT#`, `## RIGHT ##:` or `## SOLUTION ##` (a line that starts with `#`
+and whose first word is RIGHT or WRONG, with a single `#` only when the line holds nothing else or the word is in capitals; or with `##` and a first word of ANSWER, SOLUTION, MODEL
+or MISTAKE; a no-break space counts as a space). An ordinary comment such as `# wrong type raises TypeError` is fine. In a block that
 uses the sections, every `## ... ##` line is held to this rule; in a block without them, a line
 such as `## note ##` is an ordinary test line, as before. The same checks run when the page is
 rendered to other formats.
