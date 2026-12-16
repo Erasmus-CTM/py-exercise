@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Export results and Download as JSON use the saved last check after a reload.** Before, they counted only checks made since the page was opened: after a reload the exercise showed "Last checked ...: correct", but the export said 0 of 0 and the download had `result: null`.
+  The per-test results of the last check are now saved with the answer (`inputs.checked` in the saved record), and a reloaded page counts them while the code is unchanged since that check. If the student edits the code, the old result no longer counts, as before.
+  The submission string and the JSON keep their format (`label`, `passed`, `total`, `tests`); only the values after a reload change. Answers saved by an older version have no per-test results and count as not attempted until the exercise is checked again; code that is still the starter is not saved. Tests: `tests/runtime.test.cjs` (real ctm-libs store, two page loads).
 - **A `#|` option that py-exercise does not know is reported.** `#| forbiden-imports: os` was ignored without a word: the exercise was built with nothing forbidden.
   The build now warns, naming the exercise and the option the name looks like (`did you mean forbidden-imports?`), and `ctm-assessment: strict: true` stops on the warning like on any other.
   The names that count are the `where: cell` entries of `options.yml`, read by `option-names.lua`. `context` and `feedback-context`, which ctm-libs reads from every cell, were missing from

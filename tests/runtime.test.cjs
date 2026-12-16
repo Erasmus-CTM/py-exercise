@@ -34,13 +34,14 @@ function fakeInterpreter() {
       if (!modules.has('_ctm_py_exercise')) throw new Error("ModuleNotFoundError: No module named '_ctm_py_exercise'");
       const request = JSON.parse(globals.get('_ctm_py_request')); globals.delete('_ctm_py_request');
       if (request.function === 'violations') return '[]';
-      if (request.function === 'encode') return JSON.stringify('encoded');
+      if (request.function === 'encode') { self.encoded.push(request.args[0]); return JSON.stringify('encoded'); }
       self.runs++;
       const [student, tests] = request.args;
       const passed = student.includes('return a + b') && tests.includes('add(');
       return JSON.stringify({ stdout: '', student_error: null, tests: [{ passed, message: tests }] });
     },
     runs: 0,
+    encoded: [],
   };
   return self;
 }
@@ -637,4 +638,177 @@ test('a failed editor stays local while another exercise can Check without JSXGr
   await until(()=>/0 of 1/.test(result(w,2)));
   assert.match(result(w,2),/0 of 1/);
   dom.window.close();
+});
+
+
+// Export results and Download as JSON with the real ctm-libs store: the last check is saved
+// with the answer, and a reloaded page counts it while the code is unchanged.
+const storeSource = sources(['ui/ctm-store.js'])[0];
+const savedExercises = () => exercises().map(e => ({ ...e, storeId: e.label, source: 'src-' + e.label }));
+const GOOD = 'def add(a, b):\n    return a + b  # mine';
+
+async function openWithStore(saved, { exs = savedExercises(), submission = true } = {}) {
+  const p = page(exs);
+  const { w } = p;
+  w.__pyExerciseConfig = { submission, submissionKey: 'k', lang: 'en' };
+  for (const [name, value] of Object.entries(saved || {})) w.localStorage.setItem(name, value);
+  const py = fakeInterpreter();
+  w.qpyodideInstance = Promise.resolve(py);
+  w.TextEncoder = TextEncoder; // the real store sizes its records with it; jsdom has none
+  w.eval(sharedSource);
+  w.eval(storeSource);
+  w.eval(componentSource);
+  await until(() => p.editors.length === exs.length && w.document.querySelectorAll('.py-exercise-check').length === exs.length);
+  await tick(20);
+  const stored = () => Object.fromEntries(Array.from({ length: w.localStorage.length }, (_, i) => [w.localStorage.key(i), w.localStorage.getItem(w.localStorage.key(i))]));
+  const exported = async () => {
+    w.document.getElementById('py-submission-student-id').value = 's1';
+    w.document.getElementById('py-submission-quiz-id').value = 'q1';
+    const before = py.encoded.length;
+    w.document.querySelector('.py-submission-export-btn').click();
+    await until(() => py.encoded.length > before);
+    return py.encoded[py.encoded.length - 1].results;
+  };
+  const downloaded = () => {
+    let text = null;
+    w.Blob = class { constructor(parts) { this.text = parts.join(''); } };
+    w.URL.createObjectURL = blob => { text = blob.text; return 'blob:x'; };
+    w.URL.revokeObjectURL = () => {};
+    w.HTMLAnchorElement.prototype.click = () => {};
+    w.document.querySelector('.py-download-btn').click();
+    return JSON.parse(text).exercises;
+  };
+  return { ...p, py, stored, exported, downloaded };
+}
+
+async function checkedAndSaved(code = GOOD) {
+  const first = await openWithStore(null);
+  first.editors[0].setValue(code);
+  first.w.document.querySelectorAll('.py-exercise-check')[0].click();
+  await until(() => /passed|0 of 1/.test(result(first.w, 1))).catch(e => { throw new Error('result: [' + result(first.w, 1) + ']'); });
+  return first;
+}
+
+test('export and download count the saved check after a reload, while the code is unchanged', async () => {
+  const first = await checkedAndSaved();
+  const saved = first.stored();
+  assert.deepEqual((await first.exported())[0], { label: 'add', passed: 1, total: 1, tests: [true] }, 'before the reload');
+  first.dom.window.close();
+
+  const second = await openWithStore(saved);
+  assert.equal(second.editors[0].getValue(), GOOD);
+  assert.match(result(second.w, 1), /Last checked/);
+  assert.deepEqual(await second.exported(), [
+    { label: 'add', passed: 1, total: 1, tests: [true] },
+    { label: 'square', passed: 0, total: 0, tests: [] },
+  ]);
+  const download = second.downloaded();
+  assert.deepEqual(download[0].result, { label: 'add', passed: 1, total: 1, tests: [true] });
+  assert.equal(download[0].code, GOOD);
+  assert.equal(download[1].result, null);
+  assert.equal(second.py.runs, 0, 'nothing is checked again');
+  second.dom.window.close();
+});
+
+test('an edit after the reload drops the saved check from export and download', async () => {
+  const first = await checkedAndSaved();
+  const saved = first.stored();
+  first.dom.window.close();
+  const second = await openWithStore(saved);
+  assert.equal((await second.exported())[0].passed, 1);
+  second.editors[0].setValue(GOOD + ' # edited');
+  const [add] = await second.exported();
+  assert.deepEqual(add, { label: 'add', passed: 0, total: 0, tests: [] });
+  assert.equal(second.downloaded()[0].result, null);
+  second.dom.window.close();
+});
+
+test('a failing check is saved with its per-test results', async () => {
+  const first = await checkedAndSaved('def add(a, b):\n    return a - b');
+  const saved = first.stored();
+  first.dom.window.close();
+  const second = await openWithStore(saved);
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 1, tests: [false] });
+  second.dom.window.close();
+});
+
+test('a saved check of another version of the exercise is not counted', async () => {
+  const first = await checkedAndSaved();
+  const saved = first.stored();
+  first.dom.window.close();
+  const control = await openWithStore(saved);
+  assert.equal((await control.exported())[0].passed, 1, 'the same version counts');
+  control.dom.window.close();
+  const changed = savedExercises(); changed[0].source = 'src-changed';
+  const second = await openWithStore(saved, { exs: changed });
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+  second.dom.window.close();
+});
+
+test('a record saved without the per-test results, or with results that do not match its score, is not counted', async () => {
+  const first = await checkedAndSaved();
+  const saved = first.stored();
+  first.dom.window.close();
+  const name = Object.keys(saved).find(key => key.endsWith('add'));
+  const control = await openWithStore(saved);
+  assert.equal((await control.exported())[0].passed, 1, 'the untouched record counts');
+  control.dom.window.close();
+  for (const tamper of [
+    record => { delete record.inputs.checked; },
+    record => { record.inputs.checked = [false]; },
+    record => { record.inputs.checked = ['yes']; },
+    record => { record.inputs.checked = []; },
+  ]) {
+    const record = JSON.parse(saved[name]); tamper(record);
+    const second = await openWithStore({ ...saved, [name]: JSON.stringify(record) });
+    assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+    second.dom.window.close();
+  }
+});
+
+test('an exercise with save: false counts in its session and is not counted after a reload', async () => {
+  const exs = savedExercises(); exs[0].save = false;
+  const first = await openWithStore(null, { exs });
+  first.editors[0].setValue(GOOD);
+  first.w.document.querySelectorAll('.py-exercise-check')[0].click();
+  await until(() => /passed/.test(result(first.w, 1)));
+  assert.equal((await first.exported())[0].passed, 1, 'counts in the session');
+  const saved = first.stored();
+  assert.equal(Object.keys(saved).filter(key => key.endsWith('add')).length, 0, 'no record is written');
+  first.dom.window.close();
+  const second = await openWithStore(saved, { exs });
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+  second.dom.window.close();
+});
+
+test('editing and then undoing back to the checked code does not bring the result back', async () => {
+  const first = await checkedAndSaved();
+  assert.equal((await first.exported())[0].passed, 1);
+  first.editors[0].setValue(GOOD + ' # more');
+  first.editors[0].setValue(GOOD);
+  assert.deepEqual((await first.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] }, 'in the session');
+  await tick(400); // the store saves the answer 250 ms after the last edit
+  const saved = first.stored();
+  first.dom.window.close();
+  const second = await openWithStore(saved);
+  assert.equal(second.editors[0].getValue(), GOOD);
+  assert.deepEqual((await second.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] }, 'after a reload');
+  second.dom.window.close();
+});
+
+test('a reload before the save delay never pairs edited code with the old result', async () => {
+  const first = await checkedAndSaved();
+  first.editors[0].setValue(GOOD + ' # edited');
+  const early = first.stored(); // nothing saved yet: the check is still the stored answer
+  first.w.dispatchEvent(new first.w.Event('pagehide')); // leaving the page saves the edit at once
+  const left = first.stored();
+  first.dom.window.close();
+  const before = await openWithStore(early);
+  assert.equal(before.editors[0].getValue(), GOOD);
+  assert.equal((await before.exported())[0].passed, 1, 'the old code goes with its own result');
+  before.dom.window.close();
+  const after = await openWithStore(left);
+  assert.equal(after.editors[0].getValue(), GOOD + ' # edited');
+  assert.deepEqual((await after.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
+  after.dom.window.close();
 });

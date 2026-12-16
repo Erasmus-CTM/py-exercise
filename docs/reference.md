@@ -219,11 +219,25 @@ data = decode_submission("...", key="demo-key-2026")
 print(data["sid"], data["results"])
 ```
 
+Each exercise is reported with its last check. A check counts when it was made on this page,
+and also after the student reloads or reopens the page: the last check is saved in the browser
+with the answer, and an exercise that shows "Last checked ...: correct" is exported with that
+result. The saved check counts only while the code is the code that was checked. As soon as the
+student edits the code, the old result stops counting and the exercise is reported as not
+attempted (0 of 0) until it is checked again. The format of the string is unchanged.
+
+Three limits: the result is saved only while saving is on (the page's `save` setting, and the student's own "Do not save on this device" choice), code that
+is still the starter is never saved, and answers saved by an older version of the page have no
+per-test results, so those exercises count as not attempted until the student checks them once
+more.
+
 ### Download code and results as JSON
 
 The **Download as JSON** button saves the current editor
 content and test results of every exercise to a local file — for personal
-documentation. No server is involved.
+documentation. No server is involved. Like the encoded submission, it includes the saved last
+check of an exercise after a reload, as long as the code has not been edited since that check;
+otherwise `result` is `null`. The format of the file is unchanged.
 
 The download is always available, regardless of whether submission mode is
 enabled.
