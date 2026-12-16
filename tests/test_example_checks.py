@@ -8,6 +8,7 @@ exactly as on the page.
 import ast
 import base64
 import contextlib
+import importlib.util
 import io
 import json
 import types
@@ -17,29 +18,13 @@ import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = (ROOT / '_extensions/py-exercise/py-exercise.js').read_text(encoding='utf-8')
-MESSAGES = {
-    'forbidden_import': "Forbidden import: '{}'",
-    'forbidden_function': "Forbidden function: '{}'",
-    'forbidden_method': "Forbidden method: '.{}'",
-    'forbidden_keyword': "Forbidden keyword: '{}'",
-    'assertion_failed': 'Assertion failed',
-    'test_error': 'Error: {}',
-    'syntax_error': 'Syntax error in tests: {}',
-}
-
-
-def browser_python(name):
-    """Return a Python snippet embedded in py-exercise.js as an array of JS string lines."""
-    body = re.search(r'var ' + name + r" = \[\n(.*?)\n\s*\]\.join\('\\n'\);", RUNTIME, re.S).group(1)
-    return '\n'.join(ast.literal_eval(line.strip().rstrip(',')) for line in body.splitlines() if line.strip())
-
-
-def browser_module():
-    """The private module py-exercise.js installs in Pyodide (MODULE_PY)."""
-    module = types.ModuleType('_ctm_py_exercise')
-    exec(browser_python('MODULE_PY'), module.__dict__)
-    return module
+# The extraction of the browser's Python and its English messages are shared with the render-time checks.
+_spec = importlib.util.spec_from_file_location('render_checks', ROOT / '_extensions/py-exercise/render_checks.py')
+render_checks = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(render_checks)
+MESSAGES = render_checks.MESSAGES
+browser_python = render_checks.browser_python
+browser_module = render_checks.browser_module
 
 
 MODULE = browser_module()
@@ -71,6 +56,9 @@ def exercises(path):
             else:
                 code.append(line)
         parts = re.split(r'\n[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\n', '\n'.join(code), maxsplit=1)
+        # Hidden `## RIGHT ##` / `## WRONG ##` sections after the tests are not tests (py-exercise.lua cuts them off).
+        if len(parts) > 1:
+            parts[1] = re.split(r'\n[ \t]*##[ \t]*(?:RIGHT|WRONG)[ \t]*##[ \t]*\n', parts[1] + '\n', maxsplit=1, flags=re.I)[0]
         listed = lambda key: [item.strip() for item in options.get(key, '').split(',') if item.strip()]
         found[options.get('label')] = {
             'starter': parts[0].strip(), 'tests': parts[1].strip() if len(parts) > 1 else '',

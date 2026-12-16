@@ -1,0 +1,119 @@
+"""The render-time checks of `## RIGHT ##` and `## WRONG ##` (_extensions/py-exercise/render_checks.py)."""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / '_extensions/py-exercise/render_checks.py'
+spec = importlib.util.spec_from_file_location('render_checks', SCRIPT)
+render_checks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(render_checks)
+
+TESTS = 'assert add(1, 2) == 3\nassert add(0, 0) == 0'
+ADD = 'def add(a, b):\n    return a + b'
+
+
+def exercise(**kwargs):
+    base = {'label': 'add', 'tests': TESTS, 'right': ADD, 'wrong': ['def add(a, b):\n    return a - b'],
+            'forbidden-imports': [], 'forbidden-keywords': []}
+    base.update(kwargs)
+    return base
+
+
+def check(**kwargs):
+    return render_checks.check_exercise(exercise(**kwargs))
+
+
+class RenderChecks(unittest.TestCase):
+    def test_a_passing_exercise_has_no_problem(self):
+        self.assertEqual(check(), {'label': 'add', 'skipped': None, 'problems': []})
+
+    def test_a_failing_model_answer_is_reported_with_the_failing_test(self):
+        problems = check(right='def add(a, b):\n    return a * b')['problems']
+        self.assertEqual(len(problems), 1)
+        self.assertIn('fails test 1', problems[0])
+
+    def test_a_blocked_model_answer_is_reported(self):
+        problems = check(right='import math\ndef add(a, b):\n    return a + b', **{'forbidden-imports': ['math']})['problems']
+        self.assertIn('blocked by a rule', problems[0])
+        self.assertIn("Forbidden import: 'math'", problems[0])
+
+    def test_a_model_answer_with_an_error_is_reported(self):
+        self.assertIn('stops with an error', check(right='raise ValueError("no")')['problems'][0])
+
+    def test_a_wrong_answer_that_passes_is_reported(self):
+        problems = check(wrong=['def add(a, b):\n    return a - b', 'def add(a, b):\n    return a + b + 0'])['problems']
+        self.assertEqual(len(problems), 1)
+        self.assertIn('typical mistake 2', problems[0])
+        self.assertIn('passes all tests', problems[0])
+
+    def test_a_wrong_answer_that_a_rule_blocks_is_not_a_problem(self):
+        self.assertEqual(check(wrong=['import math\ndef add(a, b):\n    return a + b'], **{'forbidden-imports': ['math']})['problems'], [])
+
+    def test_an_exercise_without_a_test_cannot_pass(self):
+        self.assertIn('no test', check(tests='')['problems'][0])
+
+    def test_numpy_that_is_not_installed_skips_the_exercise_with_its_name(self):
+        numpy_exercise = dict(right='import numpy as np\ndef add(a, b):\n    return int(np.add(a, b))')
+        with mock.patch.dict(sys.modules, {'numpy': None}):
+            self.assertEqual(check(**numpy_exercise), {'label': 'add', 'skipped': 'numpy', 'problems': []})
+        if importlib.util.find_spec('numpy'):
+            self.assertEqual(check(**numpy_exercise)['problems'], [])
+
+    def test_a_looping_answer_ends_at_the_time_limit_and_the_next_answer_is_still_judged(self):
+        loop = 'def add(a, b):\n    while True:\n        pass'
+        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '2'}):
+            looping_mistake = check(wrong=[loop, 'def add(a, b):\n    return a + b + 0'])
+            looping_model = check(right=loop, wrong=[])
+        self.assertEqual(len(looping_mistake['problems']), 1)
+        self.assertIn('typical mistake 2', looping_mistake['problems'][0])  # 1 (the loop) is rejected, 2 passes
+        self.assertIn('did not finish within 2 seconds', looping_model['problems'][0])
+
+    def test_an_answer_that_kills_its_process_or_floods_the_output_is_reported_not_a_crash(self):
+        for code in ('import os\nos._exit(0)', 'while True:\n    print("x" * 1000)', 'import sys\nsys.__stdout__.write("junk")\nraise SystemExit'):
+            with self.subTest(code=code):
+                with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '20'}):
+                    self.assertEqual(check(right=ADD, wrong=[code])['problems'], [])
+
+    def test_one_answer_cannot_change_how_the_next_is_judged(self):
+        patch = 'import builtins\nbuiltins.abs = None\nimport math\nmath.pi = 3\ndef add(a, b):\n    return a - b'
+        self.assertEqual(check(right=ADD, wrong=[patch, 'def add(a, b):\n    return a - b'])['problems'], [])
+        self.assertEqual(check(right=ADD, wrong=['def add(a, b):\n    return a - b'])['problems'], [])
+
+    def test_messages_have_one_full_stop_and_no_empty_detail(self):
+        flood = check(right='raise KeyboardInterrupt')['problems'][0]
+        self.assertTrue(flood.endswith('KeyboardInterrupt.'), flood)
+        message = check(right='raise ValueError("no more.")')['problems'][0]
+        self.assertTrue(message.endswith('ValueError: no more.') and not message.endswith('..'), message)
+        loud = check(right='while True:\n    print("x" * 1000)')['problems'][0]
+        self.assertNotIn('..', loud)
+
+    @unittest.skipUnless(os.name == 'posix' and subprocess.run(['sh', '-c', 'command -v pgrep'], capture_output=True).returncode == 0, 'needs POSIX and pgrep')
+    def test_a_process_started_by_an_answer_does_not_fail_the_answer_and_is_stopped(self):
+        background = 'import subprocess\nsubprocess.Popen(["sleep", "31.7"])\n' + ADD
+        with mock.patch.dict(os.environ, {'PY_EXERCISE_CHECK_SECONDS': '3'}):
+            self.assertEqual(check(right=background)['problems'], [])
+        self.assertNotEqual(subprocess.run(['pgrep', '-f', 'sleep 31.7'], capture_output=True).returncode, 0, 'the background process is gone')
+
+    def test_a_reformatted_py_exercise_js_gives_a_clear_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder) / 'py-exercise.js'
+            runtime.write_text('var other = [];\n')
+            with self.assertRaisesRegex(RuntimeError, 'MODULE_PY was not found'):
+                render_checks.browser_python('MODULE_PY', runtime)
+
+    def test_the_script_reads_a_request_and_answers_in_json(self):
+        done = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps({'exercises': [exercise()]}).encode(), capture_output=True)
+        self.assertEqual(json.loads(done.stdout)['results'][0]['problems'], [])
+        broken = subprocess.run([sys.executable, str(SCRIPT)], input=b'not json', capture_output=True)
+        self.assertIn('error', json.loads(broken.stdout))
+
+
+if __name__ == '__main__':
+    unittest.main()
