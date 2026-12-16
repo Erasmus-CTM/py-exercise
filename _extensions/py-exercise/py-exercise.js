@@ -404,6 +404,17 @@
   // Exercise cell setup
   // ---------------------------------------------------------------------------
 
+  // The per-test results saved with a check are used only when they are a list of true/false values
+  // that agree with the saved score (a record from an older page has none). A record that someone edits by hand
+  // can still pass this: the page cannot know the number of tests without running Python, and the submission
+  // key is in the page anyway, so an export is a self-check, not evidence (see "What learner code can change").
+  function validSavedChecks(saved, last) {
+    if (!Array.isArray(saved) || saved.length === 0 || !saved.every(function (t) { return typeof t === 'boolean'; })) return false;
+    var passed = saved.filter(Boolean).length;
+    return typeof last.score === 'number' && Math.abs(passed / saved.length - last.score) < 1e-9 &&
+      last.status === (passed === saved.length ? 'correct' : passed ? 'partial' : 'wrong');
+  }
+
   // py-exercise alone knows its old key format. The shared store decides
   // whether migration is enabled and commits the new record before removal.
   function legacyCode(label, starterCode) {
@@ -572,7 +583,14 @@
         storeHandle = CTMStore.register({
           component: 'py-exercise', id: exerciseData.storeId || label,
           element: container, source: exerciseData.source || '', save: exerciseData.save !== false,
-          read: function () { var code = editor.getValue(); return code === starterCode ? null : {code: code}; },
+          // The per-test result of the last check is saved with the code it was made for; an edit drops
+          // it from exerciseResults (and from the next save), so a saved result always matches its code.
+          read: function () {
+            var code = editor.getValue();
+            if (code === starterCode) return null;
+            var checked = exerciseResults[label];
+            return checked ? {code: code, checked: checked.tests.slice()} : {code: code};
+          },
           write: function (inputs, meta) {
             if (inputs && typeof inputs.code === 'string') setCode(inputs.code);
             clearFeedback();
@@ -604,6 +622,17 @@
             container.appendChild(savedOffer);
           }
           var last = restored.record.result;
+          // Export and download count the saved check while the saved code is the code that was checked
+          // (state 'restored': the exercise and its rules are unchanged; the editor was just filled with that code).
+          var saved = restored.record.inputs && restored.record.inputs.checked;
+          if (last && !restored.outdated && restored.state === 'restored' && validSavedChecks(saved, last)) {
+            exerciseResults[label] = {
+              label:  label,
+              passed: saved.filter(Boolean).length,
+              total:  saved.length,
+              tests:  saved.slice(),
+            };
+          }
           if (last) {
             var previousResult = document.createElement('div');
             previousResult.className = 'py-exercise-saved-result';
