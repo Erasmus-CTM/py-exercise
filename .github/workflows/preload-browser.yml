@@ -50,3 +50,5 @@ jobs:
           quarto render "$RUNNER_TEMP/ready.qmd" --to html
       - name: Packages per page
         run: node tests/browser/preload.mjs
+      - name: Result announcement (status region)
+        run: node tests/browser/status.mjs
