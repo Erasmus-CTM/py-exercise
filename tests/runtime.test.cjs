@@ -65,7 +65,7 @@ function page(exercises, { monaco = true, monacoDelay = 0, editorDelay = monacoD
   w.require.config = config => { w.monacoVsPath = config.paths.vs; };
   // Monaco's addCommand is a global keybinding: the last registration wins.
   const keys = {}, editors = [];
-  w.monaco = { KeyMod: { Shift: 1, CtrlCmd: 4 }, KeyCode: { Enter: 2 }, editor: { create: (el, options) => {
+  w.monaco = { KeyMod: { Shift: 1, CtrlCmd: 4, WinCtrl: 8 }, KeyCode: { Enter: 2 }, editor: { create: (el, options) => {
     if(editorError) throw editorError;
     let value = options.value, focus = () => {}, changed = () => {};
     const editor = { getValue: () => value, setValue: v => { value = v; changed(); }, getContentHeight: () => 100, layout() {},
@@ -77,7 +77,8 @@ function page(exercises, { monaco = true, monacoDelay = 0, editorDelay = monacoD
   } } };
   const shiftEnter = () => keys[1 | 2]();
   const ctrlEnter = () => keys[4 | 2]();
-  return { w, dom, editors, shiftEnter, ctrlEnter, keys };
+  const metaEnter = () => keys[8 | 2]();
+  return { w, dom, editors, shiftEnter, ctrlEnter, metaEnter, keys };
 }
 const exercises = () => [
   { id: 1, label: 'add', starter: 'def add(a, b):\n    return a + b', tests: 'assert add(1, 2) == 3', forbiddenImports: [], forbiddenKeywords: [] },
@@ -214,7 +215,7 @@ test('Shift+Enter checks the focused exercise, once while a check runs', async (
 });
 
 test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor says so', async () => {
-  const { w, dom, editors, shiftEnter, ctrlEnter, keys } = page(exercises());
+  const { w, dom, editors, shiftEnter, ctrlEnter, metaEnter, keys } = page(exercises());
   const interpreter = fakeInterpreter();
   w.qpyodideInstance = Promise.resolve(interpreter);
   w.eval(source);
@@ -222,6 +223,7 @@ test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor sa
   await tick(20);
   assert.equal(keys[1 | 2], keys[4 | 2] ? keys[1 | 2] : null);
   assert.equal(typeof keys[4 | 2], 'function');
+  assert.equal(keys[8 | 2], keys[4 | 2], 'the other of Ctrl and Cmd is bound to the same check');
   assert.equal(editors[0].node && editors[0].node.getAttribute('aria-keyshortcuts'), 'Shift+Enter Control+Enter Meta+Enter');
   editors[0].focus();
   ctrlEnter(); ctrlEnter(); // a second press while running is ignored
@@ -231,6 +233,9 @@ test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor sa
   assert.equal(interpreter.runs, 1);
   shiftEnter();
   await until(() => interpreter.runs === 2);
+  await tick(50);
+  metaEnter();
+  await until(() => interpreter.runs === 3);
   dom.window.close();
 });
 

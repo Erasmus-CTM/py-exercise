@@ -690,10 +690,14 @@
       var keyContext = typeof editor.createContextKey === 'function'
         ? (editor.createContextKey('pyExerciseEditor', true), 'pyExerciseEditor') : undefined;
       var bindCheckKey = function () {
-        // Shift+Enter, and Ctrl+Enter (Cmd+Enter on a Mac) as in the other
-        // components: two bindings of the same function, one press runs one check.
+        // Shift+Enter, and Ctrl+Enter or Cmd+Enter as in the other components:
+        // bindings of the same function, one press runs one check.
         editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, runCheck, keyContext);
+        // CtrlCmd is Ctrl on Windows and Linux and Cmd on a Mac; WinCtrl is the
+        // other one (Meta on Windows and Linux, Ctrl on a Mac). Both, so Ctrl and
+        // Cmd work on every platform, as aria-keyshortcuts says.
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCheck, keyContext);
+        if (monaco.KeyMod.WinCtrl) editor.addCommand(monaco.KeyMod.WinCtrl | monaco.KeyCode.Enter, runCheck, keyContext);
       };
       try {
         var typing = editor.getDomNode && editor.getDomNode() && editor.getDomNode().querySelector('textarea');
