@@ -338,11 +338,11 @@
   }
 
   // What a screen reader says: the text without its leading symbol (a check
-  // mark or a cross), tags and entities, on one line.
+  // mark or a cross), tags and entities, on one line, and without a colon at the end.
   function spokenText(text) {
     var holder = document.createElement('div');
     holder.innerHTML = String(text || '');
-    return holder.textContent.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    return holder.textContent.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s*[:：]\s*$/, '').trim();
   }
   // The short result of a check: "All 3 tests passed", "1 of 3 tests passed",
   // or the error header when the learner's code raised an error.
@@ -350,8 +350,8 @@
     if (data.student_error) return L.errorHeader;
     var tests = data.tests || [];
     var passed = tests.filter(function (t) { return t.passed; }).length;
-    if (!tests.length) return '';
-    return passed === tests.length ? L.allPassed(tests.length) : L.someFailed(passed, tests.length);
+    // No tests: the same line as on the screen (renderResult shows "0 of 0 tests passed").
+    return tests.length && passed === tests.length ? L.allPassed(tests.length) : L.someFailed(passed, tests.length);
   }
 
   function renderResult(area, data, label, showHints) {

@@ -20,7 +20,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 // One namespace shared by all exercises, like Pyodide's globals; the private
 // module is installed per interpreter. Evaluation reads the namespace when it
 // runs, after an asynchronous hop.
-function fakeInterpreter() {
+function fakeInterpreter({ noTests = false } = {}) {
   const globals = new Map();
   const modules = new Set();
   const self = {
@@ -38,7 +38,7 @@ function fakeInterpreter() {
       self.runs++;
       const [student, tests] = request.args;
       const passed = student.includes('return a + b') && tests.includes('add(');
-      return JSON.stringify({ stdout: '', student_error: null, tests: [{ passed, message: tests }] });
+      return JSON.stringify({ stdout: '', student_error: null, tests: noTests ? [] : [{ passed, message: tests }] });
     },
     runs: 0,
     encoded: [],
@@ -130,6 +130,31 @@ test('each check gives one short result to a polite live region; the detailed re
   await until(() => status(w, 1).textContent);
   assert.equal(spoken.filter(text => text.startsWith('1:')).length, 2);
   dom.window.close();
+});
+
+test('the spoken result has no trailing colon, and an exercise without tests says what the screen says', async () => {
+  const { w, dom } = page(exercises().slice(0, 1));
+  w.qpyodideInstance = Promise.resolve(fakeInterpreter({ noTests: true }));
+  w.eval(source);
+  await until(() => w.document.querySelector('.py-exercise-check'));
+  await tick(20);
+  w.document.querySelector('.py-exercise-check').click();
+  await until(() => status(w, 1).textContent);
+  assert.equal(status(w, 1).textContent, '0 of 0 tests passed');
+  assert.match(result(w, 1), /0 of 0 tests passed/);
+  dom.window.close();
+  const failing = page(exercises().slice(0, 1));
+  failing.w.qpyodideInstance = Promise.resolve({ ...fakeInterpreter(), runPythonAsync: async code => {
+    if (code.includes('ModuleType(')) return undefined;
+    return JSON.stringify({ stdout: '', student_error: 'SyntaxError: bad', tests: [] });
+  }, globals: { set() {} }, toPy: v => v, loadPackagesFromImports: async () => {} });
+  failing.w.eval(source);
+  await until(() => failing.w.document.querySelector('.py-exercise-check'));
+  await tick(20);
+  failing.w.document.querySelector('.py-exercise-check').click();
+  await until(() => status(failing.w, 1).textContent);
+  assert.equal(status(failing.w, 1).textContent, 'Error in code');
+  failing.dom.window.close();
 });
 
 test('a runtime replaced by pyodide-interaktiv (Stop/restart) gets the checker module again', async () => {

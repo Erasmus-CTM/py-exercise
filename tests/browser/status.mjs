@@ -68,7 +68,7 @@ await check('one short result per check: all passed, then an edit and a check th
   // A code error is spoken as the short error header; the traceback stays in the detailed result.
   await h.page.evaluate(() => document.querySelectorAll('.py-exercise-check')[1].click());
   await h.page.waitForFunction(() => document.querySelectorAll('.py-exercise-status')[1].textContent !== '', null, {timeout: 120000});
-  assert.equal(await h.page.locator('.py-exercise-status').nth(1).textContent(), 'Error in code:');
+  assert.equal(await h.page.locator('.py-exercise-status').nth(1).textContent(), 'Error in code');
   assert.equal((await spoken()).filter(text => text.startsWith('1: ')).length, 1);
   assert.deepEqual(h.log.errors, []);
   await h.context.close();
