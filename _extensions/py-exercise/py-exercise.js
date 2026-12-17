@@ -19,13 +19,8 @@
     try {
       var entry = document.getElementById('ctm-python-preload');
       var groups = entry && JSON.parse(entry.textContent).groups || {};
-      if (id !== undefined) {
-        var names = groups['py-exercise-' + id];
-        return Array.isArray(names) ? names : [];
-      }
-      return Array.from(new Set(Object.keys(groups).filter(function (name) {
-        return name.startsWith('py-exercise-') && Array.isArray(groups[name]);
-      }).flatMap(function (name) { return groups[name]; })));
+      var names = groups['py-exercise-' + id];
+      return Array.isArray(names) ? names : [];
     } catch (error) { return []; }
   }
   function startPython(packages) {
@@ -1168,7 +1163,10 @@
   }).then(async function () {
     // Editors appear as soon as Monaco is ready; Python loads in the
     // background and the first Check waits for it (and reports a failure).
-    preloadPython();
+    // Later exercises can require large packages that this learner
+    // may never use. Check always loads the selected exercise's imports.
+    var first = (window.__pyExercises || [])[0];
+    if (first) preloadPython(first.id);
     var monaco = ensureMonaco();
     var ready = null;
     function setUpExercises() {
