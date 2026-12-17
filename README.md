@@ -1,5 +1,7 @@
 # py-exercise: Give students a small piece of Python to finish
 
+New documentation (draft): [https://erasmus-ctm.github.io/ctm-assessment/docs/python/](https://erasmus-ctm.github.io/ctm-assessment/docs/python/)
+
 Turn a Quarto page into a place to practise programming. Students edit a function, press **Check**, and see which checks pass. You provide a useful starting point and choose examples that reveal common mistakes. Optional AI feedback helps them take the next step.
 
 [Try the Python activities](https://erasmus-ctm.github.io/py-exercise/example.html) · [Full practice session](https://erasmus-ctm.github.io/py-exercise/example-en.html) · [Authoring guide](docs/authoring.md)
