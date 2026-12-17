@@ -26,7 +26,8 @@ const browser = await H.launch(cdn);
 async function started() {
   const handle = await H.open(browser, site.base, 'status.html');
   await handle.page.waitForSelector('.py-exercise-check');
-  await handle.page.evaluate(async () => { const py = await MathExerciseRuntime.ensurePyodide(); await py.whenSetup; });
+  await handle.page.waitForFunction(() => !!globalThis.CTMPyExercisePreloaded);
+  await handle.page.evaluate(() => globalThis.CTMPyExercisePreloaded);
   // Every text a status region takes, in order.
   await handle.page.evaluate(() => {
     globalThis.__spoken = [];

@@ -5,24 +5,91 @@
   // Utilities
   // ---------------------------------------------------------------------------
 
-  // The page-wide Python runtime shared with math-exercise (ctm-libs'
-  // runtime/pyodide-runtime.js, loaded once per page as the ctm-runtime
-  // dependency). It reuses pyodide-interaktiv's runtime when present and asks
-  // again for every run, because that runtime can be replaced (Stop/restart).
+  // Each checked program owns an unpublished worker. Notebook cells retain
+  // their page-wide interpreter; neither kind of activity changes the other.
   function loadScript(src) { return globalThis.MathExerciseRuntime.loadScript(src); }
-  function ensurePyodide() { return globalThis.MathExerciseRuntime.ensurePyodide(); }
   function runtimeUnavailable(error) {
-    return error && (error.code === 'pyodide-timeout' || /^Failed to load: https?:/.test(String(error.message || '')));
+    return error && (error.code === 'pyodide-timeout' || error.code === 'python-worker-missing' || /^Failed to load: https?:/.test(String(error.message || '')));
   }
 
-
-  // All exercises on a page share one Python namespace: each check's
-  // set-globals/evaluate sequence runs as one transaction, in click order.
-  async function pythonTransaction(run, handlers) {
-    var runtime = globalThis.MathExerciseRuntime, epoch = runtime.stopCount();
-    var py = await ensurePyodide();
-    if (runtime.stopCount() !== epoch) throw new Error('Python operation was cancelled.');
-    return runtime.transaction(py, function () { return run(py); }, handlers);
+  var unusedWorker = null;
+  var queue = Promise.resolve();
+  var queued = 0;
+  function exercisePackages(id) {
+    try {
+      var entry = document.getElementById('ctm-python-preload');
+      var groups = entry && JSON.parse(entry.textContent).groups || {};
+      if (id !== undefined) {
+        var names = groups['py-exercise-' + id];
+        return Array.isArray(names) ? names : [];
+      }
+      return Array.from(new Set(Object.keys(groups).filter(function (name) {
+        return name.startsWith('py-exercise-') && Array.isArray(groups[name]);
+      }).flatMap(function (name) { return groups[name]; })));
+    } catch (error) { return []; }
+  }
+  function startPython(packages) {
+    var runtime = globalThis.MathExerciseRuntime;
+    return Promise.resolve().then(function () {
+      if (!globalThis.CTMWorker || typeof globalThis.CTMWorker.start !== 'function') {
+        var error = new Error('The Python worker dependency is missing. Reinstall CTM Assessment.');
+        error.code = 'python-worker-missing';
+        throw error;
+      }
+      // The shared loader can reuse verified package files, not Python objects.
+      // Do not publish this worker or pick up the notebook's page packages.
+      return globalThis.CTMWorker.start({
+        indexURL: runtime.indexURL, publish: false, page: false,
+        background: {optional: packages || []}, loadTimeout: runtime.loadTimeout
+      });
+    });
+  }
+  function preloadPython(id) {
+    if (unusedWorker || queued) return;
+    var started = unusedWorker = startPython(exercisePackages(id));
+    started.catch(function (error) {
+      if (unusedWorker === started) unusedWorker = null;
+      console.warn('py-exercise: Python preload failed (the next Check retries):', error);
+    });
+    // A readiness promise for this unused worker's background packages.
+    // Exposes no interpreter and does not make the editors wait.
+    globalThis.CTMPyExercisePreloaded = started.then(function (py) { return py.whenSetup; }).then(function () {});
+    // The first Check can consume the worker before optional preloading ends.
+    globalThis.CTMPyExercisePreloaded.catch(function () {});
+  }
+  function releaseAttempt(attempt, reason) {
+    var py = attempt.py;
+    attempt.py = null;
+    if (py) py.terminate(reason);
+  }
+  function stopAttempt(attempt) {
+    attempt.stopped = true;
+    if (attempt.cancel) attempt.cancel(new Error('Python operation was cancelled.'));
+    releaseAttempt(attempt, 'Stopped by the learner');
+  }
+  function pythonTransaction(run, handlers, attempt) {
+    attempt = attempt || {};
+    // Limit the page to one active exercise worker rather than starting many
+    // copies of Pyodide at once. A queued check can be cancelled independently.
+    var cancelled = new Promise(function (_, reject) { attempt.cancel = reject; });
+    queued++;
+    var current = queue.then(async function () {
+      if (attempt.stopped) throw new Error('Python operation was cancelled.');
+      var started = unusedWorker || startPython(attempt.packages);
+      unusedWorker = null;  // the preloaded worker is consumed at most once
+      var py;
+      try {
+        py = await started;
+        attempt.py = py;
+        if (attempt.stopped) throw new Error('Python operation was cancelled.');
+        return await globalThis.MathExerciseRuntime.transaction(py, function () { return run(py); }, handlers);
+      } finally {
+        releaseAttempt(attempt, 'Python exercise finished');
+      }
+    });
+    current = current.finally(function () { queued--; });
+    queue = current.catch(function () {});
+    return Promise.race([current, cancelled]).finally(function () { attempt.cancel = null; });
   }
 
   // Monaco is normally already loaded by the pyodide extension. If not (standalone
@@ -95,19 +162,13 @@
   var exerciseEditors = {};
 
   // ---------------------------------------------------------------------------
-  // Python: the checker, runner and encoder live in a private module
-  // (_ctm_py_exercise), not in the interpreter's global namespace, which
-  // pyodide-interaktiv cells use like a notebook. Every check runs the
-  // learner's code in a fresh namespace, in the page's one interpreter, which
-  // also grades math-exercise and the drag-and-drop checks. What ordinary work
-  // changes there (builtins, streams, sys.argv, os.environ, the working folder
-  // and its files, the learner's own modules, the attributes of CTM's modules,
-  // math, random, ...) is restored afterwards (_ctm_guard, ctm-libs'
-  // runtime/pyodide-runtime.js). That guards against accidents only: learner
-  // code that sets out to patch a checker, the tests or the guard shares the
-  // interpreter and can make every check on the page report "correct", and it
-  // can always fool its own tests. A result is the learner's self-check, not
-  // evidence.
+  // Python: the checker, runner and encoder live in a private module.
+  // A check runs once in a fresh interpreter and a fresh names dictionary;
+  // the student program and its tests use that dictionary together. Its
+  // worker is discarded after the check, even on error or Stop. The guard
+  // still restores the local runner's state during cleanup, but independence
+  // of checks does not rely on a list of library settings to restore.
+  // A browser-side self-check is for practice, not evidence of achievement.
   // ---------------------------------------------------------------------------
   var PY_MODULE = '_ctm_py_exercise';
   var MODULE_PY = [
@@ -298,21 +359,13 @@
   ].join('\n');
   var CALL_PY = '__import__("' + PY_MODULE + '").call(globals())';
 
-  // Calls a function of the private module on the current runtime, installing
-  // it first (again after a restart, or after other code on the page removed it).
+  // Calls a function of the exercise worker's private module, installing it first.
   async function pythonCall(py, name, args) {
     var runtime = globalThis.MathExerciseRuntime;
-    for (var attempt = 0; ; attempt++) {
-      await runtime.ensureGuard(py);
-      await runtime.installModule(py, PY_MODULE, MODULE_PY);
-      await py.globals.set('_ctm_py_request', JSON.stringify({ function: name, args: args }));
-      try {
-        return JSON.parse(await py.runPythonAsync(CALL_PY));
-      } catch (error) {
-        if (attempt || !/No module named '_ctm_|has no attribute 'call'/.test(String(error))) throw error;
-        runtime.forgetModules(py);
-      }
-    }
+    await runtime.ensureGuard(py);
+    await runtime.installModule(py, PY_MODULE, MODULE_PY);
+    await py.globals.set('_ctm_py_request', JSON.stringify({ function: name, args: args }));
+    return JSON.parse(await py.runPythonAsync(CALL_PY));
   }
   function messages() {
     return {
@@ -535,6 +588,7 @@
     var savedOffer = null;
     var writingEditor = false;
     var editRevision = 0;
+    var activeAttempt = null;
     var assessment = null;
     var feedbackAdapter = null;
     function clearFeedback() {
@@ -678,6 +732,11 @@
       editor.onDidChangeModelContent(function () {
         if (writingEditor) return;
         editRevision++;
+        // An edited submission is no longer current. End its worker rather
+        // than leaving it running without its Stop control.
+        if (activeAttempt) stopAttempt(activeAttempt);
+        // While the learner edits, prepare an unused worker for this exercise.
+        preloadPython(exerciseData.id);
         clearFeedback();
         delete exerciseResults[label];
         resultArea.innerHTML = ''; announce('');
@@ -719,11 +778,10 @@
 
       announce('');
       resultArea.innerHTML = '<div class="py-exercise-running">' + L.running + '</div>';
-      // A runtime in a worker (pyodide-interaktiv) can be stopped; Python on
-      // the page itself cannot, the page then only reloads.
+      // Stop belongs to this check only; it never restarts a notebook.
       // `py-exercise: stop-after:` / `ctm-assessment: stop-after:` (default 20 s).
       var runtime = globalThis.MathExerciseRuntime;
-      var stops = null, cancelSlow = function () {};
+      var attempt = activeAttempt = {stopped: false, py: null, packages: exercisePackages(exerciseData.id)}, cancelSlow = function () {};
       checkBtn.disabled = true;
       resetBtn.disabled = true;
 
@@ -731,13 +789,11 @@
       var checkedRevision = editRevision;
 
       try {
-        stops = runtime.stopCount();
         // The clock starts once Python and the packages are loaded: on a slow
         // network the first load alone can take longer than stop-after.
         var startSlow = function (ms) {
           cancelSlow();
-          cancelSlow = runtime.whenSlow(ms || window.__pyExerciseSlowCheckMs ||
-            (Number(submissionConfig.stopAfter) > 0 ? Number(submissionConfig.stopAfter) * 1000 : 20000), function () {
+          var timer = setTimeout(function () {
             var note = resultArea.querySelector('.py-exercise-running');
             if (!note) return;
             note.textContent = (ms ? L.slowLoad || L.slowCheck : L.slowCheck) + ' ';   // ms: the load limit
@@ -745,9 +801,14 @@
             stopBtn.type = 'button';
             stopBtn.className = 'btn btn-sm btn-outline-danger py-exercise-stop';
             stopBtn.textContent = L.stop;
-            stopBtn.addEventListener('click', function () { runtime.stop('Stopped by the learner'); });
+            stopBtn.addEventListener('click', function () {
+              stopBtn.disabled = true;
+              stopAttempt(attempt);
+            });
             note.appendChild(stopBtn);
-          });
+          }, Math.min(ms || window.__pyExerciseSlowCheckMs ||
+            (Number(submissionConfig.stopAfter) > 0 ? Number(submissionConfig.stopAfter) * 1000 : 20000), 2147483647));
+          cancelSlow = function () { clearTimeout(timer); };
         };
         var used = null;
         var stream = null;
@@ -772,30 +833,23 @@
             input.oninput = function () { input.setCustomValidity(''); };
           }
         };
-        var check = function () {
-          return pythonTransaction(async function (py) {
-            used = py;
-            if (forbiddenImports.length > 0 || forbiddenKeywords.length > 0) {
-              var violations = await pythonCall(py, 'violations', [studentCode, forbiddenImports, forbiddenKeywords, messages()]);
-              if (violations.length > 0) return { violations: violations };
-            }
-            await py.loadPackagesFromImports(studentCode);
-            startSlow();
-            return { data: await pythonCall(py, 'run', [studentCode, testsCode, messages()]) };
-          }, handlers);
-        };
-        var outcome;
-        try {
-          startSlow(runtime.loadTimeout);   // a load that never finishes can still be stopped
-          outcome = await check();
-        } catch (error) {
-          // Python restarted by other means (an interactive cell's Stop or
-          // restart): repeat the check once on the new runtime, as math-exercise
-          // does. The runtime object tells, not the (translated) error text.
-          startSlow(runtime.loadTimeout);
-          if (runtime.stopCount() !== stops || !used || (await ensurePyodide()) === used) throw error;
-          outcome = await check();
-        }
+        startSlow(runtime.loadTimeout);
+        var outcome = await pythonTransaction(async function (py) {
+          used = py;
+          if (forbiddenImports.length > 0 || forbiddenKeywords.length > 0) {
+            var violations = await pythonCall(py, 'violations', [studentCode, forbiddenImports, forbiddenKeywords, messages()]);
+            if (violations.length > 0) return { violations: violations };
+          }
+          // The build scans quoted dynamic imports too, while Pyodide's
+          // import scan only sees import statements. Force this exercise's
+          // declared imports before code runs, even on a cold worker.
+          if (attempt.packages.length) await py.loadPackage(attempt.packages);
+          await py.loadPackagesFromImports(studentCode);
+          await py.loadPackagesFromImports(testsCode);
+          startSlow();
+          return { data: await pythonCall(py, 'run', [studentCode, testsCode, messages()]) };
+        }, handlers, attempt);
+        if (attempt.stopped) throw new Error('Python operation was cancelled.');
         if (outcome.violations) {
           if (checkedRevision !== editRevision) return;
           renderViolations(resultArea, outcome.violations);
@@ -828,8 +882,7 @@
 
       } catch (err) {
         if (checkedRevision !== editRevision) return;
-        // Stopped from this or any other component's Stop button.
-        resultArea.innerHTML = stops !== null && runtime.stopCount() !== stops
+        resultArea.innerHTML = attempt.stopped
           ? '<div class="py-exercise-error">' + escapeHtml(L.stopped) + '</div>'
           : err && err.code === 'input-unavailable'
           ? '<div class="py-exercise-error">' + escapeHtml(L.inputUnavailable) + '</div>'
@@ -844,6 +897,7 @@
           ? failure.firstElementChild.textContent : failure ? failure.textContent : '');
       } finally {
         cancelSlow();
+        activeAttempt = null;
         running = false;
         checkBtn.disabled = false;
         resetBtn.disabled = false;
@@ -1114,9 +1168,7 @@
   }).then(async function () {
     // Editors appear as soon as Monaco is ready; Python loads in the
     // background and the first Check waits for it (and reports a failure).
-    ensurePyodide().catch(function (error) {
-      console.warn('py-exercise: Pyodide preload failed (use Retry to restart Python):', error);
-    });
+    preloadPython();
     var monaco = ensureMonaco();
     var ready = null;
     function setUpExercises() {
