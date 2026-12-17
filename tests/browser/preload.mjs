@@ -109,13 +109,16 @@ await check('numpy in the tests arrives in the start stage as well', async () =>
   await once(h); await h.context.close();
 });
 
-await check('two independent exercises: the union is preloaded, each Check has its own worker', async () => {
+await check('two independent exercises: only the first exercise preloads, each Check has its own worker', async () => {
   const h = await started('two');
-  assert.deepEqual(h.atStart, names(['numpy', 'scipy']));
+  assert.deepEqual(h.atStart, names(['numpy']));
   assert.deepEqual(await checkExercise(h, 0), []);
   // The second interpreter is fresh. Verified downloads may be cached,
   // but a new interpreter must install/import the packages for itself.
   await checkExercise(h, 1);
+  assert.deepEqual(fetched(h), names(['numpy','scipy']));
+  assert.deepEqual(await checkExercise(h, 1), []);
+  await once(h);
   assert.deepEqual(h.log.errors, []);
   await h.context.close();
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Only the first Python exercise preloads its packages on page load. Later exercises fetch their own imports as needed. A first check of a later exercise can take longer.
+
 - **Every Python Check starts with a fresh interpreter.** The first unused worker starts when the page opens; editing again can start another. Each Check owns its worker, including its variables, files, and imported libraries; it is discarded after completion, error or Stop. Notebook cells keep their existing shared interpreter and are not affected by checks. The teacher’s test imports are loaded as well as the student’s imports. New regression tests alternate normal CSV and Decimal exercises with page-worker work, and record Check times.
 
 - **Each check is announced once.** The short result ("All 3 tests passed!", "2 of 3 tests passed", "Error in code") goes to a polite live region (`role="status"`, hidden from sight), emptied when a check starts or the code is reset. An exercise without tests says "0 of 0 tests passed", as the screen does. The detailed result is not a live region, so the program's output and the test list are not read out as they stream in. Tests: `tests/runtime.test.cjs` (in jsdom) and `tests/browser/status.mjs` (Chromium with real Pyodide, run by the "Packages per page (browser)" workflow). Not tried with a screen reader.
