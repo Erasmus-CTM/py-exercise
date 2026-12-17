@@ -138,10 +138,12 @@ await check('normal CSV, Decimal, file and name changes never carry over; the no
   });
   assert.equal(initialNotebookState, '(131072, 28, False)');
   // Run ordinary notebook work through the page-worker API, then alternate
-  // exercises in both orders. Notebook changes must survive all their checks.
+  // exercises in both orders. Notebook names and objects must survive. The
+  // current Decimal context is task-local in runPythonAsync, so keep the
+  // actual Context object in a notebook variable and read that same object.
   await h.page.evaluate(async () => {
     const notebook = await MathExerciseRuntime.ensurePyodide();
-    await notebook.runPythonAsync('import csv, decimal\ncsv.field_size_limit(9)\ndecimal.getcontext().prec = 4\nlesson_value = 42');
+    await notebook.runPythonAsync('import csv, decimal\ncsv.field_size_limit(9)\nlesson_context = decimal.getcontext()\nlesson_context.prec = 4\nlesson_value = 42');
   });
   await checkExercise(h, 0);
   await checkExercise(h, 1);
@@ -150,7 +152,7 @@ await check('normal CSV, Decimal, file and name changes never carry over; the no
   await checkExercise(h, 1);
   const notebookState = await h.page.evaluate(async () => {
     const notebook = await MathExerciseRuntime.ensurePyodide();
-    return notebook.runPythonAsync('str((csv.field_size_limit(), decimal.getcontext().prec, lesson_value))');
+    return notebook.runPythonAsync('str((csv.field_size_limit(), lesson_context.prec, lesson_value))');
   });
   assert.equal(notebookState, '(9, 4, 42)');
   assert.deepEqual(h.log.errors, []);

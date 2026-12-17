@@ -391,7 +391,7 @@ The first uses the unused worker that starts when the page opens. Editing
 again can start another unused worker in the background. A long check
 offers **Stop** after 20 seconds by default. It ends only that worker and does
 not restart an interactive notebook, cancel another exercise, or repeat the
-stopped program. Loading Python and packages is not counted in the 20 seconds;
+stopped program. Editing the code during a Check ends that attempt. Loading Python and packages is not counted in the 20 seconds;
 Python startup times out after 180 seconds; a package load still running
 after 180 seconds offers Stop. Change the time with `py-exercise: {stop-after: 30}` or `ctm-assessment: {stop-after: 30}`.
 
