@@ -689,7 +689,16 @@
       // The context key keeps it out of other Monaco editors on the page.
       var keyContext = typeof editor.createContextKey === 'function'
         ? (editor.createContextKey('pyExerciseEditor', true), 'pyExerciseEditor') : undefined;
-      var bindCheckKey = function () { editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, runCheck, keyContext); };
+      var bindCheckKey = function () {
+        // Shift+Enter, and Ctrl+Enter (Cmd+Enter on a Mac) as in the other
+        // components: two bindings of the same function, one press runs one check.
+        editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, runCheck, keyContext);
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCheck, keyContext);
+      };
+      try {
+        var typing = editor.getDomNode && editor.getDomNode() && editor.getDomNode().querySelector('textarea');
+        if (typing) typing.setAttribute('aria-keyshortcuts', 'Shift+Enter Control+Enter Meta+Enter');
+      } catch (e) { /* the label is a help only */ }
       editor.onDidFocusEditorText(bindCheckKey);
       bindCheckKey();
       editorReadyResolve();

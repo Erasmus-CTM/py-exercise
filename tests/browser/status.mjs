@@ -74,6 +74,21 @@ await check('one short result per check: all passed, then an edit and a check th
   await h.context.close();
 });
 
+await check('Shift+Enter and Ctrl+Enter in the real editor each run one check', async () => {
+  const h = await started();
+  const spoken = () => h.page.evaluate(() => globalThis.__spoken);
+  const typing = h.page.locator('.py-exercise-cell').first().locator('.monaco-editor textarea').first();
+  assert.equal(await typing.getAttribute('aria-keyshortcuts'), 'Shift+Enter Control+Enter Meta+Enter');
+  for (const [index, key] of ['Control+Enter', 'Shift+Enter'].entries()) {
+    await typing.focus();
+    await h.page.keyboard.press(key);
+    await h.page.waitForFunction(n => globalThis.__spoken.filter(text => text.startsWith('0: ')).length >= n, index + 1, {timeout: 120000});
+    await h.page.waitForTimeout(500);
+    assert.equal((await spoken()).filter(text => text.startsWith('0: ')).length, index + 1, key + ' ran one check');
+  }
+  await h.context.close();
+});
+
 await browser.close();
 site.server.close(); cdn.server.close();
 fs.rmSync(dir, {recursive: true, force: true});

@@ -65,17 +65,19 @@ function page(exercises, { monaco = true, monacoDelay = 0, editorDelay = monacoD
   w.require.config = config => { w.monacoVsPath = config.paths.vs; };
   // Monaco's addCommand is a global keybinding: the last registration wins.
   const keys = {}, editors = [];
-  w.monaco = { KeyMod: { Shift: 1 }, KeyCode: { Enter: 2 }, editor: { create: (el, options) => {
+  w.monaco = { KeyMod: { Shift: 1, CtrlCmd: 4 }, KeyCode: { Enter: 2 }, editor: { create: (el, options) => {
     if(editorError) throw editorError;
     let value = options.value, focus = () => {}, changed = () => {};
     const editor = { getValue: () => value, setValue: v => { value = v; changed(); }, getContentHeight: () => 100, layout() {},
       onDidContentSizeChange() {}, onDidChangeModelContent(fn) { changed = fn; }, onDidFocusEditorText(fn) { focus = fn; },
-      addCommand(key, fn) { keys[key] = fn; }, focus: () => focus() };
+      addCommand(key, fn) { keys[key] = fn; }, focus: () => focus(),
+      getDomNode: () => { const node = el.ownerDocument.createElement('div'); node.append(el.ownerDocument.createElement('textarea')); editor.node = node.firstChild; return node; } };
     editors.push(editor);
     return editor;
   } } };
   const shiftEnter = () => keys[1 | 2]();
-  return { w, dom, editors, shiftEnter };
+  const ctrlEnter = () => keys[4 | 2]();
+  return { w, dom, editors, shiftEnter, ctrlEnter, keys };
 }
 const exercises = () => [
   { id: 1, label: 'add', starter: 'def add(a, b):\n    return a + b', tests: 'assert add(1, 2) == 3', forbiddenImports: [], forbiddenKeywords: [] },
@@ -208,6 +210,27 @@ test('Shift+Enter checks the focused exercise, once while a check runs', async (
   assert.match(result(w, 1), /All 1 test passed/);
   assert.equal(result(w, 2), '');
   assert.equal(interpreter.runs, 1);
+  dom.window.close();
+});
+
+test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor says so', async () => {
+  const { w, dom, editors, shiftEnter, ctrlEnter, keys } = page(exercises());
+  const interpreter = fakeInterpreter();
+  w.qpyodideInstance = Promise.resolve(interpreter);
+  w.eval(source);
+  await until(() => editors.length === 2);
+  await tick(20);
+  assert.equal(keys[1 | 2], keys[4 | 2] ? keys[1 | 2] : null);
+  assert.equal(typeof keys[4 | 2], 'function');
+  assert.equal(editors[0].node && editors[0].node.getAttribute('aria-keyshortcuts'), 'Shift+Enter Control+Enter Meta+Enter');
+  editors[0].focus();
+  ctrlEnter(); ctrlEnter(); // a second press while running is ignored
+  await until(() => /passed|test/.test(result(w, 1)));
+  await tick(50);
+  assert.match(result(w, 1), /All 1 test passed/);
+  assert.equal(interpreter.runs, 1);
+  shiftEnter();
+  await until(() => interpreter.runs === 2);
   dom.window.close();
 });
 
