@@ -1,4 +1,4 @@
-// The Python packages an exercise needs arrive in the page's start stage, before the first Check
+// The Python packages an exercise needs arrive in an untouched private worker, before the first Check
 // (ctm-libs' page list: the starter code and the tests of every exercise are read when the page is
 // rendered). Chromium with real Pyodide, rendered by Quarto; see preload-harness.mjs for what it needs.
 //
@@ -20,7 +20,11 @@ const exercise = (label, code) => '\n' + H.fence + '{py-exercise}\n#| label: ' +
 const PAGES = {
   'none': '---\ntitle: t\n---\n' + exercise('add', 'def add(a, b):\n    return a + b\n## TESTS ##\nassert add(1, 2) == 3'),
   'numpy': '---\ntitle: t\n---\n' + exercise('total', 'import numpy as np\ndef total(values):\n    return int(np.sum(values))\n## TESTS ##\nassert total([1, 2, 3]) == 6'),
+  'dynamic': '---\ntitle: t\n---\n' + exercise('total', 'def total():\n    return int(__import__("numpy").sum([1, 2, 3]))\n## TESTS ##\nassert total() == 6'),
   'tests-import': '---\ntitle: t\n---\n' + exercise('mean', 'def mean(values):\n    return sum(values) / len(values)\n## TESTS ##\nimport numpy as np\nassert mean([1, 2, 3]) == np.mean([1, 2, 3])'),
+  'isolation': '---\ntitle: t\n---\n'
+    + exercise('settings', 'import csv, decimal\ncsv.field_size_limit(8)\ndecimal.getcontext().prec = 3\nvalue = 12\nwith open("practice.csv", "w") as f:\n    f.write("name")\n## TESTS ##\nassert csv.field_size_limit() == 8\nassert decimal.getcontext().prec == 3')
+    + exercise('read', 'import csv\nfrom decimal import Decimal\nfrom pathlib import Path\ndef read_name():\n    return next(csv.reader(["longerfield"]))[0]\n## TESTS ##\nassert read_name() == "longerfield"\nassert str(Decimal(1) / Decimal(3)) == "0.3333333333333333333333333333"\nassert not Path("practice.csv").exists()\nassert "value" not in globals()'),
   'two': '---\ntitle: t\n---\n' + exercise('a', 'import numpy as np\ndef f():\n    return int(np.ones(3).sum())\n## TESTS ##\nassert f() == 3')
     + exercise('b', 'from scipy import stats\ndef g():\n    return float(stats.norm.cdf(0))\n## TESTS ##\nassert g() == 0.5')
 };
@@ -43,7 +47,8 @@ console.log('browser: chromium ' + browser.version() + '; Pyodide ' + H.VERSION)
 async function started(name) {
   const handle = await H.open(browser, site.base, name + '.html');
   await handle.page.waitForSelector('.py-exercise-check');
-  await handle.page.evaluate(async () => { const py = await MathExerciseRuntime.ensurePyodide(); await py.whenSetup; });
+  await handle.page.waitForFunction(() => !!globalThis.CTMPyExercisePreloaded);
+  await handle.page.evaluate(() => globalThis.CTMPyExercisePreloaded);
   handle.ready = handle.elapsed();
   handle.atStart = fetched(handle);
   results.push({label: name, ready: handle.ready, requests: handle.log.requests.length, bytes: H.totalBytes(handle.log),
@@ -52,8 +57,11 @@ async function started(name) {
 }
 async function checkExercise(handle, index = 0) {
   const at = handle.log.requests.length;
-  await handle.page.evaluate(i => document.querySelectorAll('.py-exercise-check')[i].click(), index);
-  await handle.page.waitForSelector('.py-exercise-cell:nth-of-type(' + (index + 1) + ') .py-exercise-all-passed, .py-exercise-all-passed', {timeout: 120000});
+  const began = Date.now();
+  const cell = handle.page.locator('.py-exercise-cell').nth(index);
+  await cell.locator('.py-exercise-check').click();
+  await cell.locator('.py-exercise-all-passed').waitFor({timeout: 120000});
+  console.log('Check elapsed (ms): ' + (Date.now() - began) + ' (exercise ' + (index + 1) + ')');
   await handle.page.waitForTimeout(300);
   return handle.log.requests.slice(at).filter(r => Object.values(packages).some(p => p.file_name === r.name)).map(r => r.name);
 }
@@ -67,6 +75,18 @@ const once = async handle => {
 await check('an exercise without imports: no package is fetched, the Check passes', async () => {
   const h = await started('none');
   assert.deepEqual(h.atStart, []);
+  console.log('Initial unused worker, simple Check:');
+  await checkExercise(h);
+  console.log('Immediate next Check, fresh worker:');
+  await checkExercise(h);
+  // Editing starts another unused worker. Measure the Check after that worker
+  // has finished preloading as well as the immediate cold repetition.
+  await h.page.evaluate(() => {
+    const model = monaco.editor.getModels()[0];
+    model.setValue(model.getValue() + '\n# another attempt');
+  });
+  await h.page.evaluate(() => globalThis.CTMPyExercisePreloaded);
+  console.log('Next Check after edit and preloading:');
   await checkExercise(h);
   assert.deepEqual(fetched(h), []);
   assert.deepEqual(h.log.errors, []);
@@ -89,12 +109,52 @@ await check('numpy in the tests arrives in the start stage as well', async () =>
   await once(h); await h.context.close();
 });
 
-await check('two exercises: the union of their packages arrives once, before either Check', async () => {
+await check('two independent exercises: the union is preloaded, each Check has its own worker', async () => {
   const h = await started('two');
   assert.deepEqual(h.atStart, names(['numpy', 'scipy']));
   assert.deepEqual(await checkExercise(h, 0), []);
-  assert.deepEqual(await checkExercise(h, 1), []);
-  await once(h); await h.context.close();
+  // The second interpreter is fresh. Verified downloads may be cached,
+  // but a new interpreter must install/import the packages for itself.
+  await checkExercise(h, 1);
+  assert.deepEqual(h.log.errors, []);
+  await h.context.close();
+});
+
+await check('a quoted dynamic import works even on a second fresh worker', async () => {
+  const h = await started('dynamic');
+  await checkExercise(h);
+  await checkExercise(h);
+  assert.deepEqual(h.log.errors, []);
+  await h.context.close();
+});
+
+await check('normal CSV, Decimal, file and name changes never carry over; the notebook keeps its context', async () => {
+  const h = await started('isolation');
+  // Execute the first exercise before starting the page-worker notebook.
+  await checkExercise(h, 0);
+  const initialNotebookState = await h.page.evaluate(async () => {
+    const notebook = await MathExerciseRuntime.ensurePyodide();
+    return notebook.runPythonAsync('import csv, decimal\nfrom pathlib import Path\nstr((csv.field_size_limit(), decimal.getcontext().prec, Path("practice.csv").exists()))');
+  });
+  assert.equal(initialNotebookState, '(131072, 28, False)');
+  // Run ordinary notebook work through the page-worker API, then alternate
+  // exercises in both orders. Notebook changes must survive all their checks.
+  await h.page.evaluate(async () => {
+    const notebook = await MathExerciseRuntime.ensurePyodide();
+    await notebook.runPythonAsync('import csv, decimal\ncsv.field_size_limit(9)\ndecimal.getcontext().prec = 4\nlesson_value = 42');
+  });
+  await checkExercise(h, 0);
+  await checkExercise(h, 1);
+  await checkExercise(h, 1);
+  await checkExercise(h, 0);
+  await checkExercise(h, 1);
+  const notebookState = await h.page.evaluate(async () => {
+    const notebook = await MathExerciseRuntime.ensurePyodide();
+    return notebook.runPythonAsync('str((csv.field_size_limit(), decimal.getcontext().prec, lesson_value))');
+  });
+  assert.equal(notebookState, '(9, 4, 42)');
+  assert.deepEqual(h.log.errors, []);
+  await h.context.close();
 });
 
 await browser.close();

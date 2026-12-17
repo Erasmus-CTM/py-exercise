@@ -358,7 +358,7 @@ assert fib(10) == 55, "fib(10) should return 55"
 
 | Dependency | Purpose |
 |---|---|
-| Pyodide 0.28.3 (CDN) | Loaded automatically through CTM Assessment's shared runtime (ctm-libs); one runtime per page, shared with math-exercise and pyodide-interaktiv. The Pyodide packages that the starter code and the tests of the page's exercises import (numpy, scipy, ...) load in the page's start stage, before the first **Check**, once for the whole page (ctm-libs lists them when the page is rendered); a package the list missed loads at **Check**. A load that does not finish within 180 s shows a message, and the next **Check** tries again. |
+| Pyodide 0.28.3 (CDN) | The package loads an unused worker when the page opens. Each **Check** consumes a clean Python interpreter and discards it afterwards, including on error or Stop. Downloads can be cached; Python variables, files and library settings are not reused. Imports in both the submitted code and the tests are loaded before running them. |
 | Monaco Editor 0.46 (CDN) | Loaded automatically; if it takes longer than 60 s a message appears, replaced by the editors if they still arrive. |
 
 ### Tests
@@ -374,71 +374,33 @@ In VS Code, **Terminal → Run Task…** offers the same commands
 (`.vscode/tasks.json`): the default test task runs the tests, the default build
 task renders the example and then tests.
 
-### What learner code can change
+### What is shared between exercises?
 
-Each **Check** runs the learner's program in a fresh namespace, so nothing
-from an earlier check leaks in through names, and the checker's own code lives
-in a private module (`_ctm_py_exercise`), not in the namespace the interactive
-cells share. The program runs in the page's one Python interpreter, the one
-that also grades math-exercise and the drag-and-drop checks, and a check puts
-back what ordinary work changes in it, so that normal work in one exercise has
-no effect on another (ctm-libs' `_ctm_guard`, about 2 to 6 ms per run, about 30 ms once per page):
+Every **Check** starts with its own Python interpreter, even on a page that
+also has notebook-style editors. The learner's code and the teacher's tests
+run together; the next **Check** gets a new interpreter. Variables, files
+created by Python, and library settings from earlier work are not carried
+over. Packages installed by a notebook are not inherited either; import the
+packages your exercise needs in its own code or tests. The browser can cache
+the downloaded Python and package files, so it
+does not need to fetch all of them again. Starting the interpreter and loading
+packages can still take time.
 
-- `builtins` (including a patched `input`), `sys.stdout`/`stdin`/`stderr`, the
-  display and exception hooks, the recursion limit, `sys.path`, `sys.argv`,
-  `sys.tracebacklimit`, `sys.set_int_max_str_digits`, `os.environ`;
-- the working directory and the files in it: files and folders the program
-  created are removed, files it changed or deleted (including a file the page
-  provided) are written back (up to 2000 entries and 32 MiB in the folder, 8 MiB
-  per file; above that the files are not kept, and the guard records it);
-- the learner's own modules in `sys.modules` (a `helper.py` it wrote and
-  imported, or a module it made by hand); imported standard packages stay cached;
-- the attributes of CTM's own modules (the checkers, this module), of `math`
-  and `cmath`, the warning filters, the gc settings, the
-  trace and profile functions, the handlers of SIGINT and the other common signals,
-  and what the program registered with `atexit.register`;
-- if already imported (the guard imports nothing): numpy's error state, print
-  options, pandas' options, matplotlib's
-  open figures and `rcParams`, sympy's printing settings, the `decimal` context and
-  the root logger.
+A page can have several graded exercises. Their checks run one at a time.
+The first uses the unused worker that starts when the page opens. Editing
+again can start another unused worker in the background. A long check
+offers **Stop** after 20 seconds by default. It ends only that worker and does
+not restart an interactive notebook, cancel another exercise, or repeat the
+stopped program. Loading Python and packages is not counted in the 20 seconds;
+Python startup times out after 180 seconds; a package load still running
+after 180 seconds offers Stop. Change the time with `py-exercise: {stop-after: 30}` or `ctm-assessment: {stop-after: 30}`.
 
-`random` and numpy's legacy generator start each run from a fresh seed from the
-system and get the page's own state back afterwards: a `random.seed(1)` in one run
-reaches neither the next run nor the page, and consecutive runs print different
-"random" numbers.
+As before, `if __name__ == "__main__":` blocks do not run during a check, and
+`sys.exit()` in learner code or tests is reported. Saving the student's editor
+and last result is separate from saving Python's working state.
 
-The attributes of the other standard modules (`json`, `string`, `time`, ...) are
-not restored.
-
-`sys.exit()` in learner code or tests is reported, not raised.
-
-This protects against accidents, **not against a
-determined learner**. Learner code and the checkers share one interpreter, so
-code that sets out to patch a checker, the tests, or the guard itself can make
-the checks of the page report "Correct". The tests also run beside the
-learner's code, so the learner can always fool their own tests. A result of
-py-exercise (also the one in an export) is therefore a self-check by the
-learner, never evidence of what the learner can do. A full reload of the page
-starts a fresh interpreter; the saved answers and results stay in the browser's
-storage and are shown again.
-
-Grading happens in the learner's browser: the tests are part of the page and a
-determined learner can read them or fake a result. Use it for practice, not
-for assessment or exams; for exams use pyodide-interaktiv as the IDE. A program that never ends (an endless loop) cannot
-be interrupted when Python runs on the page itself; the page has to be
-reloaded. When pyodide-interaktiv is on the page, Python runs in a worker: a
-check that runs longer than 20 s offers **Stop**, which restarts Python for the
-whole page. Loading Python and packages is not counted; a load that has not
-finished after 180 s offers Stop, or ends with a message while Python is still
-starting. Change the time with `py-exercise: {stop-after: 30}` (seconds), or
-for all CTM components of a project with `ctm-assessment: {stop-after: 30}`.
-A check interrupted by an interactive cell's Stop or restart is repeated once
-on the new runtime. As before, `if __name__ == "__main__":` blocks do not run
-during a check.
-
-The page's Python runtime (Stop, the load limit, the shared interpreter
-guard) is ctm-libs' `runtime/pyodide-runtime.js`, loaded once per page for
-all components; change it there.
+The tests run in the student's browser. Use these results for practice, not
+for marks that count or as evidence of the student's achievement.
 
 ---
 

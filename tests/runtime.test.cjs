@@ -1,6 +1,6 @@
 // Browser-runtime regressions for py-exercise.js, run in jsdom against a fake
-// shared Python interpreter (no CDN): checks pressed before Python is ready,
-// a runtime replaced by pyodide-interaktiv, an unreachable editor.
+// private Python worker (no CDN): queued checks, independent notebook state,
+// correct worker disposal, and an unreachable editor.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,8 +17,8 @@ const assetTable = JSON.parse(fs.readFileSync(path.join(require('./helpers/ctm-l
 const runtimeURL = sources(RUNTIME)[0].match(/var indexURL = '([^']+)'/)[1];
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 
-// One namespace shared by all exercises, like Pyodide's globals; the private
-// module is installed per interpreter. Evaluation reads the namespace when it
+// One namespace per fake worker, like Pyodide's globals. The private module
+// is installed per interpreter. Evaluation reads the namespace when it
 // runs, after an asynchronous hop.
 function fakeInterpreter({ noTests = false } = {}) {
   const globals = new Map();
@@ -28,6 +28,7 @@ function fakeInterpreter({ noTests = false } = {}) {
     toPy: value => value,
     loadPackagesFromImports: async () => {},
     modules,
+    terminate() {},
     runPythonAsync: async code => {
       if (code.includes('ModuleType(')) { modules.add(code.match(/ModuleType\("([^"]+)"\)/)[1]); return undefined; }
       await tick(5);
@@ -57,6 +58,13 @@ function page(exercises, { monaco = true, monacoDelay = 0, editorDelay = monacoD
     '../_ctm-assets/pyodide/' + runtimeURL.match(/\/v([^/]+)\/full\//)[1] + '/' : runtimeURL;
   w.__pyExerciseConfig = { submission: false, lang: 'en' };
   w.__pyExercises = exercises;
+  // UI-only cases can reuse the fake object to count actions. Worker-lifecycle
+  // cases below supply a factory that returns a different fake on every start.
+  w.CTMWorker = {start: options => {
+    assert.equal(options.publish, false);
+    assert.equal(options.page, false);
+    return w.exerciseWorker || Promise.resolve(fakeInterpreter());
+  }};
   let requireCalls = 0;
   w.require = (deps, ok, fail) => { if(typeof deps==='string')return {}; const call=++requireCalls; return setTimeout(() => {
     if(secondRequireError && call>1) fail(secondRequireError);
@@ -92,7 +100,7 @@ async function until(predicate, ms = 3000) {
 
 test('editors appear before Python; two checks pressed while it loads keep their own results', async () => {
   const { w, dom } = page(exercises());
-  let ready; w.qpyodideInstance = new Promise(resolve => { ready = resolve; });
+  let ready; w.exerciseWorker = new Promise(resolve => { ready = resolve; });
   w.eval(source);
   await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
   await tick(20); // editors are created in Monaco's (asynchronous) require callback
@@ -108,7 +116,7 @@ test('editors appear before Python; two checks pressed while it loads keep their
 const status = (w, id) => w.document.querySelector('#py-exercise-' + id + ' .py-exercise-status');
 test('each check gives one short result to a polite live region; the detailed result is not live', async () => {
   const { w, dom } = page(exercises());
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
   await tick(20);
@@ -137,7 +145,7 @@ test('each check gives one short result to a polite live region; the detailed re
 
 test('the spoken result has no trailing colon, and an exercise without tests says what the screen says', async () => {
   const { w, dom } = page(exercises().slice(0, 1));
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter({ noTests: true }));
+  w.exerciseWorker = Promise.resolve(fakeInterpreter({ noTests: true }));
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -147,7 +155,7 @@ test('the spoken result has no trailing colon, and an exercise without tests say
   assert.match(result(w, 1), /0 of 0 tests passed/);
   dom.window.close();
   const failing = page(exercises().slice(0, 1));
-  failing.w.qpyodideInstance = Promise.resolve({ ...fakeInterpreter(), runPythonAsync: async code => {
+  failing.w.exerciseWorker = Promise.resolve({ ...fakeInterpreter(), runPythonAsync: async code => {
     if (code.includes('ModuleType(')) return undefined;
     return JSON.stringify({ stdout: '', student_error: 'SyntaxError: bad', tests: [] });
   }, globals: { set() {} }, toPy: v => v, loadPackagesFromImports: async () => {} });
@@ -160,26 +168,44 @@ test('the spoken result has no trailing colon, and an exercise without tests say
   failing.dom.window.close();
 });
 
-test('a runtime replaced by pyodide-interaktiv (Stop/restart) gets the checker module again', async () => {
-  const { w, dom } = page(exercises().slice(0, 1));
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+test('each Check consumes a different worker, including repeated checks, and leaves the notebook untouched', async () => {
+  const { w, dom } = page(exercises());
+  const notebook = fakeInterpreter();
+  w.qpyodideInstance = Promise.resolve(notebook);
+  w.mainPyodide = notebook;
+  const started = [], ended = [];
+  w.CTMWorker.start = options => {
+    assert.equal(options.publish, false);
+    assert.equal(options.page, false);
+    const py = fakeInterpreter();
+    started.push(py);
+    py.terminate = () => ended.push(py);
+    return Promise.resolve(py);
+  };
   w.eval(source);
-  await until(() => w.document.querySelector('.py-exercise-check'));
+  await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
   await tick(20);
-  w.document.querySelector('.py-exercise-check').click();
-  await until(() => /passed/.test(result(w, 1)));
-  w.mainPyodide = undefined;
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter()); // a fresh interpreter: no checker module yet
-  w.document.querySelector('.py-exercise-result').textContent = '';
-  w.document.querySelector('.py-exercise-check').click();
-  await until(() => /passed|error/i.test(result(w, 1)));
+  const [a, b] = w.document.querySelectorAll('.py-exercise-check');
+  await until(() => started.length === 1);
+  a.click(); b.click();
+  await until(() => ended.length === 2);
   assert.match(result(w, 1), /All 1 test passed/);
+  assert.match(result(w, 2), /0 of 1/);
+  a.click();
+  await until(() => ended.length === 3);
+  assert.equal(started.length, 3);
+  assert.equal(new Set(started).size, 3);
+  assert.deepEqual(ended, started);
+  assert.deepEqual(started.map(py => py.runs), [1, 1, 1]);
+  assert.equal(w.mainPyodide, notebook);
+  assert.equal(notebook.runs, 0);
+  assert.equal(notebook.modules.size, 0);
   dom.window.close();
 });
 
 test('an unreachable code editor shows a message instead of an empty page', async () => {
   const { w, dom } = page(exercises(), { monaco: false });
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(() => w.document.querySelectorAll('.py-exercise-error').length === 2);
   assert.match(w.document.querySelector('#py-exercise-1').textContent, /code editor could not be loaded/);
@@ -188,7 +214,7 @@ test('an unreachable code editor shows a message instead of an empty page', asyn
 
 test('the page is set up once: one editor per exercise', async () => {
   const { w, dom, editors } = page(exercises());
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
   await tick(50);
@@ -200,7 +226,7 @@ test('the page is set up once: one editor per exercise', async () => {
 test('Shift+Enter checks the focused exercise, once while a check runs', async () => {
   const { w, dom, editors, shiftEnter } = page(exercises());
   const interpreter = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => editors.length === 2);
   await tick(20);
@@ -217,7 +243,7 @@ test('Shift+Enter checks the focused exercise, once while a check runs', async (
 test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor says so', async () => {
   const { w, dom, editors, shiftEnter, ctrlEnter, metaEnter, keys } = page(exercises());
   const interpreter = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => editors.length === 2);
   await tick(20);
@@ -241,7 +267,7 @@ test('Ctrl+Enter (Cmd+Enter) checks as Shift+Enter does, once, and the editor sa
 
 test('an editor that arrives after the 60 s limit still replaces the message', { timeout: 90000 }, async () => {
   const { w, dom, editors } = page(exercises().slice(0, 1), { monacoDelay: 61000, editorDelay: 0 });
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-error'), 62000);
   await until(() => editors.length === 1, 5000);
@@ -253,12 +279,13 @@ test('Python that never finishes loading reports a message and a later Check ret
   const { w, dom } = page(exercises().slice(0, 1));
   let loads = 0;
   w.__qExercisePyodideTimeout = 100;
-  let pending;
-  w.CTMWorker = {page: () => {
-    if (!pending) pending = ++loads === 1 ? new Promise(() => {}) : Promise.resolve(fakeInterpreter());
-    setTimeout(() => { pending = null; }, 100);
-    return pending;
-  }};
+  w.CTMWorker = {start: () => ++loads === 1
+    ? new Promise((_, reject) => setTimeout(() => {
+        const error = new Error('Python did not finish loading');
+        error.code = 'pyodide-timeout';
+        reject(error);
+      }, 100))
+    : Promise.resolve(fakeInterpreter())};
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -274,11 +301,11 @@ test('a long check in a worker runtime offers Stop, and stopping is reported', a
   const { w, dom } = page(exercises().slice(0, 1));
   w.__pyExerciseSlowCheckMs = 30;
   const interpreter = fakeInterpreter();
-  let reject, restarts = 0;
+  let reject, terminations = 0;
   const run = interpreter.runPythonAsync;
   interpreter.runPythonAsync = code => code.includes('.call(globals())') ? new Promise((_, r) => { reject = r; }) : run(code);
-  interpreter.restart = () => { restarts++; reject(new Error('Python was restarted.')); };
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  interpreter.terminate = () => { terminations++; reject(new Error('Python worker was terminated.')); };
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -286,7 +313,7 @@ test('a long check in a worker runtime offers Stop, and stopping is reported', a
   await until(() => w.document.querySelector('.py-exercise-stop'));
   w.document.querySelector('.py-exercise-stop').click();
   await until(() => /Stopped/.test(result(w, 1)));
-  assert.equal(restarts, 1);
+  assert.equal(terminations, 1);
   assert.equal(w.document.querySelector('.py-exercise-check').disabled, false);
   dom.window.close();
 });
@@ -296,8 +323,7 @@ test('loading packages does not count towards stop-after', async () => {
   w.__pyExerciseSlowCheckMs = 30;
   const interpreter = fakeInterpreter();
   interpreter.loadPackagesFromImports = () => tick(300);   // a slow network
-  interpreter.restart = () => {};
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -318,8 +344,8 @@ test('a package load that never finishes still offers Stop, after the load limit
   const interpreter = fakeInterpreter();
   let rejectLoad;
   interpreter.loadPackagesFromImports = () => new Promise((_, reject) => { rejectLoad = reject; });
-  interpreter.restart = () => rejectLoad(new Error('Python was restarted.'));
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  interpreter.terminate = () => rejectLoad(new Error('Python worker was terminated.'));
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -333,49 +359,57 @@ test('a package load that never finishes still offers Stop, after the load limit
   dom.window.close();
 });
 
-test('a Stop from another component cancels active and queued checks without grading or replay', async () => {
+test('stopping one private check leaves the notebook and the queued check unaffected', async () => {
   const { w, dom } = page(exercises());
   w.__pyExerciseSlowCheckMs = 30;
-  const interpreter = fakeInterpreter();
-  const pending = [];
-  const run = interpreter.runPythonAsync;
-  let restarted = false;
-  interpreter.runPythonAsync = code => code.includes('.call(globals())') && !restarted ? new Promise((_, r) => pending.push(r)) : run(code);
-  interpreter.restart = () => { restarted = true; pending.splice(0).forEach(r => r(new Error('Python was restarted.'))); };
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  const first = fakeInterpreter(), second = fakeInterpreter(), notebook = fakeInterpreter();
+  w.mainPyodide = notebook;
+  w.qpyodideInstance = Promise.resolve(notebook);
+  let reject, ends = 0, starts = 0;
+  const run = first.runPythonAsync;
+  first.runPythonAsync = code => code.includes('.call(globals())') ? new Promise((_, r) => { reject = r; }) : run(code);
+  first.terminate = () => { ends++; reject(new Error('Stopped by the learner')); };
+  w.CTMWorker.start = () => Promise.resolve(++starts === 1 ? first : second);
   w.eval(source);
   await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
   await tick(20);
   const [a, b] = w.document.querySelectorAll('.py-exercise-check');
   a.click(); b.click();
-  await until(() => w.document.querySelector('.py-exercise-stop'));
-  w.MathExerciseRuntime.stop('another component');   // as math-exercise's Stop would
-  // Both submitted operations are cancelled. No hidden replay on a new runtime.
-  await until(() => /Stopped/.test(result(w, 1)) && /Stopped/.test(result(w, 2)));
-  assert.equal(interpreter.runs, 0);
-  assert.doesNotMatch(result(w, 1) + result(w, 2), /Unexpected error/);
+  await until(() => w.document.querySelector('#py-exercise-1 .py-exercise-stop'));
+  w.document.querySelector('#py-exercise-1 .py-exercise-stop').click();
+  await until(() => /Stopped/.test(result(w, 1)) && /0 of 1/.test(result(w, 2)));
+  assert.equal(first.runs, 0);
+  assert.equal(second.runs, 1);
+  assert.equal(ends, 1);
+  assert.equal(starts, 2);
+  assert.equal(w.mainPyodide, notebook);
   dom.window.close();
 });
 
-test('a check interrupted by an interactive cell restart is repeated once on the new runtime', async () => {
+test('a notebook restart during a check neither cancels nor replays the check', async () => {
   const { w, dom } = page(exercises().slice(0, 1));
-  const first = fakeInterpreter(), second = fakeInterpreter();
-  const run = first.runPythonAsync;
-  first.runPythonAsync = async code => {
+  const privateWorker = fakeInterpreter(), notebook = fakeInterpreter(), replacement = fakeInterpreter();
+  w.qpyodideInstance = Promise.resolve(notebook);
+  w.mainPyodide = notebook;
+  let starts = 0;
+  const run = privateWorker.runPythonAsync;
+  privateWorker.runPythonAsync = async code => {
     if (code.includes('.call(globals())')) {
-      w.mainPyodide = undefined; w.qpyodideInstance = Promise.resolve(second);   // the cell's restart
-      throw new Error('Abgebrochen – Python wurde neu gestartet');                // translated message
+      w.mainPyodide = replacement;
+      w.qpyodideInstance = Promise.resolve(replacement);
     }
     return run(code);
   };
-  w.qpyodideInstance = Promise.resolve(first);
+  w.CTMWorker.start = () => { starts++; return Promise.resolve(privateWorker); };
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
   w.document.querySelector('.py-exercise-check').click();
   await until(() => /passed|error/i.test(result(w, 1)));
   assert.match(result(w, 1), /All 1 test passed/);
-  assert.equal(second.runs, 1);
+  assert.equal(privateWorker.runs, 1);
+  assert.equal(replacement.runs, 0);
+  assert.equal(starts, 1);
   dom.window.close();
 });
 
@@ -388,7 +422,7 @@ test('an error on the same runtime is not repeated', async () => {
     if (code.includes('.call(globals())')) { calls++; throw new Error('BaseException: restarted by the learner code'); }
     return run(code);
   };
-  w.qpyodideInstance = Promise.resolve(interpreter);
+  w.exerciseWorker = Promise.resolve(interpreter);
   w.eval(source);
   await until(() => w.document.querySelector('.py-exercise-check'));
   await tick(20);
@@ -423,7 +457,7 @@ function observeStore(w, restored) {
 test('store restore never checks Python or schedules a synthetic editor save; Reset removes the answer', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const py = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(py);
+  w.exerciseWorker = Promise.resolve(py);
   const calls = observeStore(w, {state: 'restored', record: {inputs: {code: 'saved code'}, result: {status: 'partial', score: .5}}});
   w.eval(source);
   await until(() => editors.length === 1 && calls.options);
@@ -445,7 +479,7 @@ test('store restore never checks Python or schedules a synthetic editor save; Re
 test('changed source offers readonly saved code and never fills current inputs', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const py = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(py);
+  w.exerciseWorker = Promise.resolve(py);
   const calls = observeStore(w, {state: 'changed', outdated: true, record: {inputs: {code: 'old answer'}}});
   w.eval(source);
   await until(() => editors.length === 1 && calls.options);
@@ -462,17 +496,18 @@ test('changed source offers readonly saved code and never fills current inputs',
 test('a result from code edited while checking cannot replace current feedback or be saved', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const py = fakeInterpreter();
-  let complete;
-  py.loadPackagesFromImports = () => new Promise(resolve => { complete = resolve; });
-  w.qpyodideInstance = Promise.resolve(py);
+  let rejectLoad, ended = 0;
+  py.loadPackagesFromImports = () => new Promise((_, reject) => { rejectLoad = reject; });
+  py.terminate = () => { ended++; rejectLoad(new Error('Cancelled after edit')); };
+  w.exerciseWorker = Promise.resolve(py);
   const calls = observeStore(w);
   w.eval(source);
   await until(() => editors.length === 1 && calls.options);
   w.document.querySelector('.py-exercise-check').click();
-  await until(() => complete);
+  await until(() => rejectLoad);
   editors[0].setValue('different code');
-  complete();
   await until(() => !w.document.querySelector('.py-exercise-check').disabled);
+  assert.equal(ended, 1);
   assert.deepEqual(calls.results, []);
   assert.equal(result(w, 1), '');
   dom.window.close();
@@ -482,7 +517,7 @@ test('legacy pyex lookup gives current path priority, then html, and removes onl
   for (const pathname of ['/course/page.html', '/course/page', '/course/', '/course/index', '/course/index.html']) {
     const {w, dom, editors} = page(exercises().slice(0, 1));
     w.history.replaceState({}, '', pathname);
-    w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+    w.exerciseWorker = Promise.resolve(fakeInterpreter());
     const calls = observeStore(w);
     const base = pathname.includes('index') || pathname.endsWith('/') ? '/course/index' : '/course/page';
     const keys = [base + '.html', base, ...(base.endsWith('index') ? ['/course/'] : [])];
@@ -507,7 +542,7 @@ test('legacy pyex lookup gives current path priority, then html, and removes onl
 
 test('a starter re-saved by an old cached page migrates as a deletion marker', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   const calls = observeStore(w);
   w.localStorage.setItem('pyex|/p.html|add', exercises()[0].starter);
   w.eval(source);
@@ -526,7 +561,7 @@ test('Copy answer is available with saving off and copies current code without r
   data[0].save = false;
   const {w, dom, editors} = page(data);
   const py = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(py);
+  w.exerciseWorker = Promise.resolve(py);
   const copied = [];
   w.CTMCopy = {text: async (text, options) => { copied.push({text, options}); return {method: 'clipboard'}; }};
   const calls = observeStore(w);
@@ -553,7 +588,7 @@ test('forget discards saved offers and gray results without changing live editor
   for (const state of ['restored', 'changed', 'withdrawn']) {
     const {w, dom, editors} = page(exercises().slice(0, 1));
     const py = fakeInterpreter();
-    w.qpyodideInstance = Promise.resolve(py);
+    w.exerciseWorker = Promise.resolve(py);
     const calls = observeStore(w, {state, outdated: state !== 'restored',
       record: {inputs: {code: 'saved answer'}, result: {at: '2026-10-20', status: 'partial', score: .5}}});
     w.eval(source);
@@ -583,7 +618,7 @@ test('forget discards saved offers and gray results without changing live editor
 test('forget preserves a current check assessment and feedback adapter state', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const py = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(py);
+  w.exerciseWorker = Promise.resolve(py);
   const calls = observeStore(w);
   let adapterOptions, resets = 0, invalidations = 0;
   w.__pyExerciseConfig.feedback = true;
@@ -611,7 +646,7 @@ test('explicit Reset removes old offers and saved results without saving the sta
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const calls = observeStore(w, {state: 'changed', outdated: true,
     record: {inputs: {code: 'old answer'}, result: {at: '2026-10-20', status: 'wrong', score: 0}}});
-  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(() => editors.length === 1 && calls.options);
   assert.ok(w.document.querySelector('.py-exercise-saved-outdated'));
@@ -628,7 +663,7 @@ test('Monaco loader and AMD base use the actual shared resolver on nested CDN/lo
   for (const assetMode of ['cdn', 'local']) {
     const {w,dom,editors}=page(exercises().slice(0,1),{assetMode,pageURL:'https://example.org/course/unit/p.html'});
     const amd=w.require; delete w.require;
-    w.qpyodideInstance=Promise.resolve(fakeInterpreter());
+    w.exerciseWorker=Promise.resolve(fakeInterpreter());
     w.eval(sharedSource);
     const loaded=[];
     w.MathExerciseRuntime.loadScript=async url=>{loaded.push(url);w.require=amd;};
@@ -647,13 +682,13 @@ test('Monaco loader and AMD base use the actual shared resolver on nested CDN/lo
 
 test('local editor and Python failures name the course server, not a CDN', async () => {
   const editor=page(exercises().slice(0,1),{monaco:false,assetMode:'local'});
-  editor.w.qpyodideInstance=Promise.resolve(fakeInterpreter());editor.w.eval(source);
+  editor.w.exerciseWorker=Promise.resolve(fakeInterpreter());editor.w.eval(source);
   await until(()=>editor.w.document.querySelector('.py-exercise-error'));
   const editorText=editor.w.document.querySelector('.py-exercise-error').textContent;
   assert.match(editorText,/server/);assert.doesNotMatch(editorText,/cdn\.jsdelivr\.net/);
   editor.dom.window.close();
   const python=page(exercises().slice(0,1),{assetMode:'local'});
-  python.w.CTMWorker={page:async()=>{throw new Error('Failed to load: https://course.test/site_libs/pyodide-worker-core.js');}};
+  python.w.CTMWorker={start:async()=>{throw new Error('Failed to load: https://course.test/site_libs/pyodide-worker-core.js');}};
   python.w.eval(source);await until(()=>python.w.document.querySelector('.py-exercise-check'));
   await tick(20);python.w.document.querySelector('.py-exercise-check').click();
   await until(()=>python.w.document.querySelector('.py-exercise-result .py-exercise-error'));
@@ -664,7 +699,7 @@ test('local editor and Python failures name the course server, not a CDN', async
 
 test('initial UI barrier waits for actual asynchronous editor construction without waiting for Python', async()=>{
   const {w,dom,editors}=page(exercises(),{monacoDelay:30});
-  w.qpyodideInstance=new Promise(()=>{});
+  w.exerciseWorker=new Promise(()=>{});
   w.eval(source);
   let ready=false;
   const barrier=w.MathExerciseRuntime.whenInitialUIReady().then(()=>{ready=true;});
@@ -677,7 +712,7 @@ test('initial UI reports per-editor AMD, create and layout failures instead of w
   for(const stage of ['amd','create','layout']) {
     const error=new Error(stage+' failed');
     const {w,dom}=page(exercises().slice(0,1),{editorError:stage==='create'?error:null,secondRequireError:stage==='amd'?error:null});
-    w.qpyodideInstance=new Promise(()=>{});
+    w.exerciseWorker=new Promise(()=>{});
     const errors=[];w.console.error=(...args)=>errors.push(args);
     w.eval(source);
     if(stage==='layout')w.CTMLayout.fitEditor=()=>{throw error;};
@@ -694,7 +729,7 @@ test('a deferred script initializes after DOMContentLoaded without waiting for a
   await new Promise(resolve=>w.document.addEventListener('DOMContentLoaded',resolve,{once:true}));
   // Deferred dependencies can finish after DOMContentLoaded but still before load.
   Object.defineProperty(w.document,'readyState',{configurable:true,get:()=> 'interactive'});
-  w.qpyodideInstance=Promise.resolve(fakeInterpreter());
+  w.exerciseWorker=Promise.resolve(fakeInterpreter());
   w.eval(source);
   await until(()=>editors.length===2);
   assert.equal(w.document.querySelectorAll('.py-exercise-check').length,2);
@@ -703,7 +738,7 @@ test('a deferred script initializes after DOMContentLoaded without waiting for a
 
 test('a failed editor stays local while another exercise can Check without JSXGraph or speech',async()=>{
   const {w,dom,editors}=page(exercises());
-  w.qpyodideInstance=Promise.resolve(fakeInterpreter());
+  w.exerciseWorker=Promise.resolve(fakeInterpreter());
   const create=w.monaco.editor.create;
   let first=true;
   w.monaco.editor.create=(...args)=>{
@@ -736,7 +771,7 @@ async function openWithStore(saved, { exs = savedExercises(), submission = true 
   w.__pyExerciseConfig = { submission, submissionKey: 'k', lang: 'en' };
   for (const [name, value] of Object.entries(saved || {})) w.localStorage.setItem(name, value);
   const py = fakeInterpreter();
-  w.qpyodideInstance = Promise.resolve(py);
+  w.exerciseWorker = Promise.resolve(py);
   w.TextEncoder = TextEncoder; // the real store sizes its records with it; jsdom has none
   w.eval(sharedSource);
   w.eval(storeSource);
