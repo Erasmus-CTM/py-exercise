@@ -102,6 +102,36 @@ test('editors appear before Python; two checks pressed while it loads keep their
   dom.window.close();
 });
 
+const status = (w, id) => w.document.querySelector('#py-exercise-' + id + ' .py-exercise-status');
+test('each check gives one short result to a polite live region; the detailed result is not live', async () => {
+  const { w, dom } = page(exercises());
+  w.qpyodideInstance = Promise.resolve(fakeInterpreter());
+  w.eval(source);
+  await until(() => w.document.querySelectorAll('.py-exercise-check').length === 2);
+  await tick(20);
+  const spoken = [];
+  for (const id of [1, 2]) {
+    const region = status(w, id);
+    assert.equal(region.getAttribute('role'), 'status');
+    assert.equal(region.getAttribute('aria-live'), 'polite');
+    assert.equal(region.getAttribute('aria-atomic'), 'true');
+    assert.equal(w.document.querySelector('#py-exercise-' + id + ' .py-exercise-result').getAttribute('aria-live'), null);
+    new w.MutationObserver(() => { if (region.textContent) spoken.push(id + ': ' + region.textContent); }).observe(region, {childList: true, characterData: true, subtree: true});
+  }
+  w.document.querySelector('#py-exercise-1 .py-exercise-check').click();
+  w.document.querySelector('#py-exercise-2 .py-exercise-check').click();
+  await until(() => status(w, 1).textContent && status(w, 2).textContent);
+  assert.equal(status(w, 1).textContent, 'All 1 test passed!');
+  assert.equal(status(w, 2).textContent, '0 of 1 test passed');
+  assert.deepEqual(spoken.sort(), ['1: All 1 test passed!', '2: 0 of 1 test passed']);
+  // Starting a check empties the region, so the next result is spoken again.
+  w.document.querySelector('#py-exercise-1 .py-exercise-check').click();
+  assert.equal(status(w, 1).textContent, '');
+  await until(() => status(w, 1).textContent);
+  assert.equal(spoken.filter(text => text.startsWith('1:')).length, 2);
+  dom.window.close();
+});
+
 test('a runtime replaced by pyodide-interaktiv (Stop/restart) gets the checker module again', async () => {
   const { w, dom } = page(exercises().slice(0, 1));
   w.qpyodideInstance = Promise.resolve(fakeInterpreter());

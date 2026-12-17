@@ -337,6 +337,23 @@
       '</div>';
   }
 
+  // What a screen reader says: the text without its leading symbol (a check
+  // mark or a cross), tags and entities, on one line.
+  function spokenText(text) {
+    var holder = document.createElement('div');
+    holder.innerHTML = String(text || '');
+    return holder.textContent.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  }
+  // The short result of a check: "All 3 tests passed", "1 of 3 tests passed",
+  // or the error header when the learner's code raised an error.
+  function resultSummary(data) {
+    if (data.student_error) return L.errorHeader;
+    var tests = data.tests || [];
+    var passed = tests.filter(function (t) { return t.passed; }).length;
+    if (!tests.length) return '';
+    return passed === tests.length ? L.allPassed(tests.length) : L.someFailed(passed, tests.length);
+  }
+
   function renderResult(area, data, label, showHints) {
     var html = '';
 
@@ -498,6 +515,17 @@
     buttonBar.appendChild(copyBtn);
     container.appendChild(buttonBar);
 
+    // The short result of a check ("All 3 tests passed") goes to a polite live
+    // region, once per check. The detailed result below is not a live region:
+    // it is rewritten while the check runs (and streams the program's output).
+    var statusArea = document.createElement('div');
+    statusArea.className = 'py-exercise-status';
+    statusArea.setAttribute('role', 'status');
+    statusArea.setAttribute('aria-live', 'polite');
+    statusArea.setAttribute('aria-atomic', 'true');
+    container.appendChild(statusArea);
+    function announce(text) { statusArea.textContent = spokenText(text); }
+
     var resultArea = document.createElement('div');
     resultArea.className = 'py-exercise-result';
     container.appendChild(resultArea);
@@ -577,7 +605,7 @@
         feedbackAdapter?.reset();
         setCode(starterCode);
         delete exerciseResults[label];
-        resultArea.innerHTML = '';
+        resultArea.innerHTML = ''; announce('');
       }
       if (globalThis.CTMStore) {
         storeHandle = CTMStore.register({
@@ -595,7 +623,7 @@
             if (inputs && typeof inputs.code === 'string') setCode(inputs.code);
             clearFeedback();
             delete exerciseResults[label];
-            resultArea.innerHTML = '';
+            resultArea.innerHTML = ''; announce('');
           },
           forget: forgetSaved,
           clear: clearCode,
@@ -652,7 +680,7 @@
         editRevision++;
         clearFeedback();
         delete exerciseResults[label];
-        resultArea.innerHTML = '';
+        resultArea.innerHTML = ''; announce('');
         if (storeHandle) storeHandle.changed();
       });
 
@@ -676,6 +704,7 @@
       feedbackAdapter?.reset('run');
       clearFeedback();
 
+      announce('');
       resultArea.innerHTML = '<div class="py-exercise-running">' + L.running + '</div>';
       // A runtime in a worker (pyodide-interaktiv) can be stopped; Python on
       // the page itself cannot, the page then only reloads.
@@ -757,6 +786,7 @@
         if (outcome.violations) {
           if (checkedRevision !== editRevision) return;
           renderViolations(resultArea, outcome.violations);
+          announce(L.violationsHeader);
           if (storeHandle) storeHandle.result({status: 'invalid', score: 0});
           if (editor.getValue() === studentCode) assessment = {code: studentCode, result: {status: 'blocked by assignment restrictions'}};
           return;
@@ -764,6 +794,7 @@
         var data = outcome.data;
         if (checkedRevision !== editRevision) return;
         renderResult(resultArea, data, label, showHints);
+        announce(resultSummary(data));
         (data.images || []).forEach(function (image) {
           var img = document.createElement('img'); img.src = 'data:image/png;base64,' + image;
           img.alt = L.plotLabel; img.style.maxWidth = '100%'; resultArea.appendChild(img);
@@ -795,6 +826,9 @@
             '<strong>' + L.unexpectedError + '</strong>' +
             '<pre>' + escapeHtml(String(err)) + '</pre>' +
             '</div>';
+        var failure = resultArea.querySelector('.py-exercise-error');
+        announce(failure && failure.firstElementChild && failure.firstElementChild.tagName === 'STRONG'
+          ? failure.firstElementChild.textContent : failure ? failure.textContent : '');
       } finally {
         cancelSlow();
         running = false;
@@ -815,7 +849,7 @@
           editRevision++;
         }
         delete exerciseResults[label];
-        resultArea.innerHTML = '';
+        resultArea.innerHTML = ''; announce('');
       }
     };
     return editorReady;
