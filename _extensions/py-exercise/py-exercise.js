@@ -70,6 +70,7 @@
     queued++;
     var current = queue.then(async function () {
       if (attempt.stopped) throw new Error('Python operation was cancelled.');
+      attempt.onDequeue?.();
       var started = unusedWorker || startPython(attempt.packages);
       unusedWorker = null;  // the preloaded worker is consumed at most once
       var py;
@@ -787,26 +788,28 @@
 
       var studentCode = editor.getValue();
       var checkedRevision = editRevision;
+      var restoreFocus = false;
 
       try {
         // The clock starts once Python and the packages are loaded: on a slow
         // network the first load alone can take longer than stop-after.
-        var startSlow = function (ms) {
+        var startSlow = function (ms, waiting) {
           cancelSlow();
           var timer = setTimeout(function () {
             var note = resultArea.querySelector('.py-exercise-running');
             if (!note) return;
-            note.textContent = (ms ? L.slowLoad || L.slowCheck : L.slowCheck) + ' ';   // ms: the load limit
+            if (!waiting) note.textContent = (ms ? L.slowLoad || L.slowCheck : L.slowCheck) + ' ';   // ms: the load limit
             var stopBtn = document.createElement('button');
             stopBtn.type = 'button';
             stopBtn.className = 'btn btn-sm btn-outline-danger py-exercise-stop';
             stopBtn.textContent = L.stop;
             stopBtn.addEventListener('click', function () {
+              restoreFocus = document.activeElement === stopBtn;
               stopBtn.disabled = true;
               stopAttempt(attempt);
             });
             note.appendChild(stopBtn);
-          }, Math.min(ms || window.__pyExerciseSlowCheckMs ||
+          }, waiting ? 0 : Math.min(ms || window.__pyExerciseSlowCheckMs ||
             (Number(submissionConfig.stopAfter) > 0 ? Number(submissionConfig.stopAfter) * 1000 : 20000), 2147483647));
           cancelSlow = function () { clearTimeout(timer); };
         };
@@ -833,7 +836,15 @@
             input.oninput = function () { input.setCustomValidity(''); };
           }
         };
-        startSlow(runtime.loadTimeout);
+        // A queued attempt owns no worker. Let the learner withdraw it
+        // without waiting for the preceding exercise or the load timeout.
+        if (queued) {
+          startSlow(null, true);
+          attempt.onDequeue = function () {
+            resultArea.querySelector('.py-exercise-stop')?.remove();
+            startSlow(runtime.loadTimeout);
+          };
+        } else startSlow(runtime.loadTimeout);
         var outcome = await pythonTransaction(async function (py) {
           used = py;
           if (forbiddenImports.length > 0 || forbiddenKeywords.length > 0) {
@@ -900,6 +911,7 @@
         activeAttempt = null;
         running = false;
         checkBtn.disabled = false;
+        if (restoreFocus && document.activeElement === document.body) checkBtn.focus();
         resetBtn.disabled = false;
       }
     }

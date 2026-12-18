@@ -376,7 +376,16 @@ test('stopping one private check leaves the notebook and the queued check unaffe
   const [a, b] = w.document.querySelectorAll('.py-exercise-check');
   a.click(); b.click();
   await until(() => w.document.querySelector('#py-exercise-1 .py-exercise-stop'));
-  w.document.querySelector('#py-exercise-1 .py-exercise-stop').click();
+  const withdraw = w.document.querySelector('#py-exercise-2 .py-exercise-stop');
+  withdraw.focus();
+  withdraw.click();
+  await until(() => /Stopped/.test(result(w, 2)));
+  assert.equal(w.document.activeElement, b);
+  assert.equal(ends, 0);
+  b.click();
+  const stop = w.document.querySelector('#py-exercise-1 .py-exercise-stop');
+  stop.focus();
+  stop.click();
   await until(() => /Stopped/.test(result(w, 1)) && /0 of 1/.test(result(w, 2)));
   assert.equal(first.runs, 0);
   assert.equal(second.runs, 1);

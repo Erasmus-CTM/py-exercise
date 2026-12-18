@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A waiting check can be stopped independently. Keyboard focus returns to Run checks after stopping.
+
 - Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.
 
 - Clearing saved answers stops the Python checks for those answers, so a program stuck in a loop cannot keep the next exercise waiting.
