@@ -41,3 +41,10 @@ test('each run logs the dependency commits it resolved', () => {
 test('the reviewed asset input stays pinned', () => {
   assert.match(read('assets-guards.yml'), /ASSETS_LIB_REF: [0-9a-f]{40}/);
 });
+
+test('manual previews on other refs cannot deploy or displace a main build', () => {
+  const workflow = read('publish-examples.yml');
+  assert.match(workflow, /^  group: python-examples-pages-\$\{\{ github\.ref \}\}$/m);
+  assert.match(workflow, /^  deploy:\n    if: github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(workflow, /^  cancel-in-progress: false$/m);
+});
