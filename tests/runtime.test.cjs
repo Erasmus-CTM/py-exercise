@@ -76,7 +76,7 @@ function page(exercises, { monaco = true, monacoDelay = 0, editorDelay = monacoD
   w.monaco = { KeyMod: { Shift: 1, CtrlCmd: 4, WinCtrl: 8 }, KeyCode: { Enter: 2 }, editor: { create: (el, options) => {
     if(editorError) throw editorError;
     let value = options.value, focus = () => {}, changed = () => {};
-    const editor = { getValue: () => value, setValue: v => { value = v; changed(); }, getContentHeight: () => 100, layout() {},
+    const editor = { ariaLabel: options.ariaLabel, getValue: () => value, setValue: v => { value = v; changed(); }, getContentHeight: () => 100, layout() {},
       onDidContentSizeChange() {}, onDidChangeModelContent(fn) { changed = fn; }, onDidFocusEditorText(fn) { focus = fn; },
       addCommand(key, fn) { keys[key] = fn; }, focus: () => focus(),
       getDomNode: () => { const node = el.ownerDocument.createElement('div'); node.append(el.ownerDocument.createElement('textarea')); editor.node = node.firstChild; return node; } };
@@ -97,6 +97,44 @@ async function until(predicate, ms = 3000) {
   for (let t = 0; t < ms; t += 10) { if (predicate()) return; await tick(10); }
   throw new Error('timeout');
 }
+
+test('each editor is named with the page language and the exercise label', async t => {
+  const {w, dom, editors} = page(exercises());
+  t.after(() => dom.window.close());
+  w.__pyExerciseConfig.lang = 'nb';
+  w.eval(source);
+  await until(() => editors.length === 2);
+  assert.deepEqual(editors.map(e => e.ariaLabel), ['Python-inndata (add)', 'Python-inndata (square)']);
+});
+
+test('an unavailable Python package gives a load message and no score until a successful retry', async t => {
+  const {w, dom, editors} = page(exercises().slice(0, 1), {assetMode: 'local'});
+  t.after(() => dom.window.close());
+  const store = observeStore(w);
+  let unavailable = true;
+  w.CTMWorker.start = async () => {
+    const py = fakeInterpreter();
+    py.loadPackagesFromImports = async () => {
+      if (unavailable) throw Object.assign(new Error('numpy 503'), {code: 'python-runtime-unavailable'});
+    };
+    return py;
+  };
+  w.eval(source);
+  await until(() => editors.length && store.options);
+  const check = w.document.querySelector('.py-exercise-check');
+  const code = editors[0].getValue();
+  check.click();
+  await until(() => !check.disabled && status(w, 1).textContent);
+  assert.match(result(w, 1), /Python could not be loaded from the server/);
+  assert.match(status(w, 1).textContent, /Python could not be loaded/);
+  assert.deepEqual(store.results, []);
+  unavailable = false;
+  check.click();
+  await until(() => store.results.length === 1);
+  assert.equal(editors[0].getValue(), code);
+  assert.equal(store.results[0].score, 1);
+  assert.match(result(w, 1), /All 1 test passed/);
+});
 
 test('editors appear before Python; two checks pressed while it loads keep their own results', async () => {
   const { w, dom } = page(exercises());
