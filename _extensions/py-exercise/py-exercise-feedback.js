@@ -32,7 +32,7 @@
         if (options.forbiddenImports.length) criteria.push('Do not import: ' + options.forbiddenImports.join(', ') + '.');
         if (options.forbiddenKeywords.length) criteria.push('Do not use: ' + options.forbiddenKeywords.join(', ') + '.');
         return {
-          profile: 'python', task: options.task, materials: F.contextMaterials(options.feedbackContext),
+          profile: 'python', task: options.task, materials: F.contextMaterials(options.feedbackContext, button),
           responses: [{id: 'code', format: 'code', language: 'python', value: code}],
           criteria, evidence, learner: {level: options.learnerLevel},
           feedback: {language: options.feedbackLanguage, mode: 'review', maxIssues: 3, allowFullRewrite: false}
