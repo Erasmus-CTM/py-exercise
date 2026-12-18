@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.
+
 - Clearing saved answers stops the Python checks for those answers, so a program stuck in a loop cannot keep the next exercise waiting.
 
 - Only the first Python exercise preloads its packages on page load. Later exercises fetch their own imports as needed. A first check of a later exercise can take longer.

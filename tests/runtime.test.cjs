@@ -615,6 +615,25 @@ test('forget discards saved offers and gray results without changing live editor
   }
 });
 
+test('feedback includes a named note from the exercise’s own reading step', async t => {
+  const exercise = {...exercises()[0], task: 'Add two numbers.', feedbackContext: {mode: 'explicit', refs: 'lesson'}};
+  const {w, dom} = page([exercise]);
+  t.after(() => dom.window.close());
+  const step = w.document.createElement('details');
+  step.open = true;
+  step.innerHTML = '<p class="ai-context" id="lesson">Use arithmetic operators.</p>';
+  w.document.body.append(step);
+  step.append(w.document.querySelector('.py-exercise-cell'));
+  w.__pyExerciseConfig.feedback = true;
+  for (const code of sources(['feedback/feedback-core.js', 'feedback/feedback-dom.js', 'feedback/ai-feedback.js'])) w.eval(code);
+  w.eval(fs.readFileSync(path.join(__dirname, '../_extensions/py-exercise/py-exercise-feedback.js'), 'utf8'));
+  w.eval(source);
+  await until(() => step.querySelector('.py-exercise-feedback'));
+  step.querySelector('.py-exercise-feedback').click();
+  await until(() => step.querySelector('.ai-feedback-prompt'));
+  assert.match(step.querySelector('.ai-feedback-prompt').textContent, /Use arithmetic operators\./);
+});
+
 test('forget preserves a current check assessment and feedback adapter state', async () => {
   const {w, dom, editors} = page(exercises().slice(0, 1));
   const py = fakeInterpreter();
