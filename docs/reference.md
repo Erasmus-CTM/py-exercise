@@ -226,10 +226,10 @@ result. The saved check counts only while the code is the code that was checked.
 student edits the code, the old result stops counting and the exercise is reported as not
 attempted (0 of 0) until it is checked again. The format of the string is unchanged.
 
-Three limits: the result is saved only while saving is on (the page's `save` setting, and the student's own "Do not save on this device" choice), code that
-is still the starter is never saved, and answers saved by an older version of the page have no
-per-test results, so those exercises count as not attempted until the student checks them once
-more.
+The result is saved only while saving is on. If a student checks the starter code
+as written, the browser saves the result without copying the starter code.
+Reset clears that result. An older answer saved without per-test results counts
+as not attempted until the student checks it again.
 
 ### Download code and results as JSON
 

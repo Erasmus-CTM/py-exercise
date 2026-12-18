@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clearing saved answers stops the Python checks for those answers, so a program stuck in a loop cannot keep the next exercise waiting.
+
 - Only the first Python exercise preloads its packages on page load. Later exercises fetch their own imports as needed. A first check of a later exercise can take longer.
 
 - **Every Python Check starts with a fresh interpreter.** The first unused worker starts when the page opens; editing again can start another. Each Check owns its worker, including its variables, files, and imported libraries; it is discarded after completion, error or Stop. Notebook cells keep their existing shared interpreter and are not affected by checks. The teacher’s test imports are loaded as well as the student’s imports. New regression tests alternate normal CSV and Decimal exercises with page-worker work, and record Check times.

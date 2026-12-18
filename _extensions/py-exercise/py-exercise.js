@@ -640,6 +640,9 @@
       // Monaco fires a change for setValue too. Restore and reset must not
       // create a fresh save or make an in-flight check current again.
       function setCode(code) {
+        // A page or course reset can replace the editor while its check
+        // owns the Python queue, even when this cell's Reset is disabled.
+        if (activeAttempt) stopAttempt(activeAttempt);
         writingEditor = true;
         try { editor.setValue(code); } finally { writingEditor = false; }
         editRevision++;
@@ -664,8 +667,10 @@
           // it from exerciseResults (and from the next save), so a saved result always matches its code.
           read: function () {
             var code = editor.getValue();
-            if (code === starterCode) return null;
             var checked = exerciseResults[label];
+            // A learner can check the starter as written. The source revision
+            // identifies that code, so only its test results need saving.
+            if (code === starterCode) return checked ? {starter: true, checked: checked.tests.slice()} : null;
             return checked ? {code: code, checked: checked.tests.slice()} : {code: code};
           },
           write: function (inputs, meta) {
@@ -688,7 +693,7 @@
         });
         var restored = storeHandle.restore();
         if (restored && restored.record) {
-          if (restored.state === 'changed' || restored.state === 'withdrawn') {
+          if ((restored.state === 'changed' || restored.state === 'withdrawn') && typeof restored.record.inputs.code === 'string') {
             savedOffer = document.createElement('details');
             savedOffer.className = 'py-exercise-saved-outdated';
             var summary = document.createElement('summary');
