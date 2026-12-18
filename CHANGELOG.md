@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- If a Python package fails to load, the exercise reports a loading problem. Check the same code again when the connection returns.
+- Editors have distinct accessible names. Download controls and hints are easier to read.
+
 - A waiting check can be stopped independently. Keyboard focus returns to Run checks after stopping.
 
 - Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.

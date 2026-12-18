@@ -9,7 +9,8 @@
   // their page-wide interpreter; neither kind of activity changes the other.
   function loadScript(src) { return globalThis.MathExerciseRuntime.loadScript(src); }
   function runtimeUnavailable(error) {
-    return error && (error.code === 'pyodide-timeout' || error.code === 'python-worker-missing' || /^Failed to load: https?:/.test(String(error.message || '')));
+    return error && (error.code === 'pyodide-timeout' || error.code === 'python-worker-missing' ||
+      error.code === 'python-runtime-unavailable' || /^Failed to load: https?:/.test(String(error.message || '')));
   }
 
   var unusedWorker = null;
@@ -608,6 +609,7 @@
       globalThis.MathExerciseRuntime.prepareMonacoClipboard();
       editor = monaco.editor.create(editorContainer, {
         value: starterCode,
+        ariaLabel: L.inputLabel + ' (' + label + ')',
         language: 'python',
         theme: monacoTheme(),
         automaticLayout: false,

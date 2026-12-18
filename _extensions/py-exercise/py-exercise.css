@@ -316,12 +316,16 @@
 }
 
 .py-download-btn {
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.py-download-btn:not(:hover, :focus-visible, :active) {
+  color: var(--bs-body-color, #212529);
 }
 
 .py-download-hint {
   font-size: 0.8rem;
-  color: #6c757d;
+  color: var(--bs-body-color, #212529);
 }
 
 .py-footer-sep {
