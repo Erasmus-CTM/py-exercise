@@ -13,10 +13,13 @@ const skip = spawnSync(quarto, ['--version']).error ? 'Quarto required' : false;
 const exercise = '```{py-exercise}\n#| task: Return two.\ndef answer():\n    return 0\n## TESTS ##\nassert answer() == 2\n```\n';
 const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz';
 
-function render(front, body, { withCtmLibs = true, env = renderEnv } = {}) {
+function render(front, body, { withCtmLibs = true, env = renderEnv, prepareCtmLibs } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-render-'));
   fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
-  if (withCtmLibs) install(dir);
+  if (withCtmLibs) {
+    const libs = install(dir);
+    if (prepareCtmLibs) prepareCtmLibs(libs);
+  }
   fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: html\nfilters: [py-exercise]\n' + front + '---\n\n' + body);
   const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env, encoding: 'utf8', timeout: 120000 });
   const html = fs.existsSync(path.join(dir, 'page.html')) ? fs.readFileSync(path.join(dir, 'page.html'), 'utf8') : '';
@@ -47,6 +50,22 @@ test('without CTM Assessment or its library ctm-libs the render stops with the i
   r = render('', exercise, { env: withoutDev() });
   assert.notEqual(r.status, 0);
   assert.ok(r.stderr.includes(INSTALL), r.stderr);
+});
+
+test('py-exercise asks for ctm-libs interface level 4 and stops with the update command on an older ctm-libs', { skip }, () => {
+  // Level 4 is the page's list of Python packages (ctm.python), which every exercise adds its code to.
+  const lua = fs.readFileSync(path.join(__dirname, '../_extensions/py-exercise/py-exercise.lua'), 'utf8');
+  assert.match(lua, /dofile\(quarto\.utils\.resolve_path\("ctm-bootstrap\.lua"\)\)\("py-exercise", \{api = 4\}\)/);
+  const level = libs => {
+    const file = path.join(libs, 'lua', 'ctm.lua');
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /, api = \d+\}/, 'ctm.lua declares its interface level');
+    fs.writeFileSync(file, text.replace(/, api = \d+\}/, ', api = 3}'));
+  };
+  const r = render('', exercise, { prepareCtmLibs: level });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /py-exercise needs a newer ctm-libs than /);
+  assert.ok(r.stderr.includes('Update CTM Assessment: '), r.stderr);
 });
 
 test('a page that uses JSXGraph without the extension stops with its install command', { skip }, () => {

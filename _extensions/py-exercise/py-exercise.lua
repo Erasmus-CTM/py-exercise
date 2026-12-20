@@ -1,8 +1,10 @@
 -- py-exercise is a part of CTM Assessment. Its library ctm-libs (settings,
 -- languages, the Python runtime, AI feedback, the JSXGraph check) is found by
 -- the canonical bootstrap, which stops the render with the install command
--- when CTM Assessment is missing.
-local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise")
+-- when CTM Assessment is missing, and with the update command when its
+-- ctm-libs is older than interface level 4 (ctm.ui.exercise is level 3,
+-- ctm.python, the page's list of Python packages, level 4).
+local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 4})
 
 -- Decided per page in the first pass: ctm-libs' feedback preparation runs for
 -- exercise feedback or for `.ai-feedback` activities on the page; not otherwise.
@@ -458,9 +460,7 @@ local function CodeBlock(el)
   end
   -- Record the Python exercise package group for preloading a clean exercise worker.
   -- Checks also load imports from the submitted code and the tests.
-  if ctm.api >= 4 then
-    ctm.python.add({source = starter .. "\n" .. tests, origin = "py-exercise:" .. (opts["label"] or divId), group = divId})
-  end
+  ctm.python.add({source = starter .. "\n" .. tests, origin = "py-exercise:" .. (opts["label"] or divId), group = divId})
   -- Asked for, feedback needs the task, also in a build without AI feedback
   -- (both builds fail alike).
   if feedbackWanted and (not opts["task"] or opts["task"] == "") then

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The source panel under an example shows attribute values with backslashes correctly.** The panel rebuilds the opening line of a block (`{.py-exercise ...}`, `{.jsxgraph ...}`) from its attributes and escaped only quotes. A value with a backslash before a punctuation mark (TeX's `\{` or `\\`) was shown so that it read back differently, and a value ending in a backslash (a Windows folder such as `C:\Kurs\`) broke the shown line. `_filters/example-source.lua` now escapes backslashes before quotes, as pyodide-interaktiv does. A shown value can have more backslashes than the author typed (`\\alpha` for `\alpha`); Quarto reads both the same. Tests: `tests/dot-form-render.test.cjs`.
+
+- **The asset-guard job tests against ctm-libs e55afa2** (CI only). Its fixed ctm-libs input (`ASSETS_LIB_REF` in `assets-guards.yml`) moves from 3916076 (ctm-libs 0.9.0, interface level 3) to e55afa2 (ctm-libs `main` on 20 December 2026, 0.10.0, interface level 4), because py-exercise now asks for interface level 4 and the older input stopped every render in that job.
+
+- **py-exercise asks for ctm-libs interface level 4** (nothing changes with a current CTM Assessment). Every exercise adds its code to the page's list of Python packages (`ctm.python`, level 4) and uses the saved-answer interface (`ctm.ui.exercise`, level 3), so `py-exercise.lua` now passes `{api = 4}` to the bootstrap. With an older ctm-libs the render stops with "py-exercise needs a newer ctm-libs than ... Update CTM Assessment: ..." instead of building the page without the package list. Test: `tests/render.test.cjs`.
+
+- **A forbidden statement is also forbidden in its other spellings.** With `forbidden-keywords`, `for` now also blocks `async for`, `with` also `async with`, `try` also `try ... except*`, and `yield` also `yield from`; before, a student could get round the rule with these forms. Comprehensions are still allowed when `for` is forbidden. Tests: `tests/test_normal_work.py`.
+
+- **CI uses the one shared copy of the script that reads a review commit's dependency commits** (no behaviour change). `example.yml`, `publish-examples.yml` and `preload-browser.yml` take `tools/ci/review-dependencies.py` from the `main` of the ctm-assessment repository (a sparse checkout, as ctm-libs and math-exercise do) and log its commit with the other dependency commits. The copy in `.github/` is removed. `tests/ci-follow-main.test.cjs` fails if a copy comes back or a workflow runs one.
+
 - If a Python package fails to load, the exercise reports a loading problem. Check the same code again when the connection returns.
 - Editors have distinct accessible names. Download controls and hints are easier to read.
 
@@ -45,7 +55,7 @@
 
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). The workflows `example.yml`, `publish-examples.yml` and `preload-browser.yml` no longer carry default
   commits of ctm-libs and ctm-checkers: they check out `main`, and a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. Each run logs the commits it
-  resolved in its step summary ("Dependency commits"). The reviewed ctm-libs input of `assets-guards.yml` (`ASSETS_LIB_REF`) is unchanged. `tests/ci-follow-main.test.cjs` keeps this in step.
+  resolved in its step summary ("Dependency commits"). The ctm-libs input of `assets-guards.yml` (`ASSETS_LIB_REF`) stays a fixed commit (see the asset-guard entry above). `tests/ci-follow-main.test.cjs` keeps this in step.
 - **`NOTICE`** (no behaviour change): states that py-exercise stores no vendored or derived third-party file, and names the projects it works next to and where their notices are (ctm-libs: coi-serviceworker MIT; ctm-checkers: the ports of STACK's proof library).
   Review fix: `_extensions/py-exercise/LICENSE` carries the AGPL-3.0-or-later text (NOTICE pointed to the repository's file, which `quarto add` does not copy); `tests/notice.test.cjs` checks it.
 

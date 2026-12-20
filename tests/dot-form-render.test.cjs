@@ -91,25 +91,60 @@ test('newer Quarto renders dot-form blocks with no engine setting and no Jupyter
     } finally { fs.rmSync(bare, { recursive: true, force: true }); }
   });
 
-for (const [open, shown] of [['{.py-exercise}', '```{.py-exercise}'], ['{py-exercise}', '```{py-exercise}'],
-  ['{#t1 .py-exercise .extra key="v"}', '```{#t1 .py-exercise .extra key="v"}']]) {
-  test(`the example source panel shows the opening the author wrote (${open})`, { skip }, () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-panel-'));
-    try {
+// The source panel of a page with one block: its first line (the opening it shows) and the number of exercise cells. Without
+// py-exercise in the filters (a JSXGraph block) ctm-libs is not needed and only the panel filter runs.
+function panelOpening(open, { exercise = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-panel-'));
+  try {
+    if (exercise) {
       fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
       install(dir);
-      fs.mkdirSync(path.join(dir, '_filters'));
-      fs.cpSync(path.join(__dirname, '../_filters/example-source.lua'), path.join(dir, '_filters/example-source.lua'));
-      fs.writeFileSync(path.join(dir, 'page.qmd'), '---\n' + (open === '{py-exercise}' ? 'engine: markdown\n' : '') +
-        'format: html\nfilters: [_filters/example-source.lua, py-exercise]\n---\n\n' + fence + open + '\n#| label: panel\nprint("hi")\n' + fence + '\n');
-      const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env: renderEnv, encoding: 'utf8', timeout: 180000 });
-      assert.equal(r.status, 0, r.stdout + r.stderr);
-      const dom = new JSDOM(fs.readFileSync(path.join(dir, 'page.html'), 'utf8'));
-      try {
-        const doc = dom.window.document;
-        assert.equal(doc.querySelectorAll('.py-exercise-cell').length, 1);
-        assert.ok(doc.querySelector('details.math-example-source code').textContent.startsWith(shown + '\n'));
-      } finally { dom.window.close(); }
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    }
+    fs.mkdirSync(path.join(dir, '_filters'));
+    fs.cpSync(path.join(__dirname, '../_filters/example-source.lua'), path.join(dir, '_filters/example-source.lua'));
+    fs.writeFileSync(path.join(dir, 'page.qmd'), '---\n' + (open === '{py-exercise}' ? 'engine: markdown\n' : '') +
+      'format: html\nfilters: [_filters/example-source.lua' + (exercise ? ', py-exercise' : '') + ']\n---\n\n' + fence + open +
+      '\n' + (exercise ? '#| label: panel\nprint("hi")' : 'var board = 1;') + '\n' + fence + '\n');
+    const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env: renderEnv, encoding: 'utf8', timeout: 180000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const dom = new JSDOM(fs.readFileSync(path.join(dir, 'page.html'), 'utf8'));
+    try {
+      const doc = dom.window.document;
+      return { cells: doc.querySelectorAll('.py-exercise-cell').length,
+        opening: doc.querySelector('details.math-example-source code').textContent.split('\n')[0] };
+    } finally { dom.window.close(); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+// The id, classes and attributes Pandoc reads from a fence line.
+function fenceAttributes(line) {
+  const r = spawnSync(quarto, ['pandoc', '-f', 'markdown', '-t', 'json'], { input: line + '\nx\n' + fence + '\n', encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [block] = JSON.parse(r.stdout).blocks;
+  assert.equal(block.t, 'CodeBlock', line);
+  return block.c[0];
+}
+
+for (const [open, shown] of [['{.py-exercise}', '```{.py-exercise}'], ['{py-exercise}', '```{py-exercise}'],
+  ['{#t1 .py-exercise .extra key="v"}', '```{#t1 .py-exercise .extra key="v"}'],
+  // A value with a backslash, quotes and a backslash at its end, written as Pandoc reads it: a\b "q" C:\Kurs\
+  ['{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\Kurs\\\\"}', '```{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\Kurs\\\\"}']]) {
+  test(`the example source panel shows the opening the author wrote (${open})`, { skip }, () => {
+    const panel = panelOpening(open);
+    assert.equal(panel.cells, 1);
+    assert.equal(panel.opening, shown);
   });
 }
+
+test('an attribute value with backslashes and quotes is shown so that it reads back the same', { skip }, () => {
+  // `\alpha` (a TeX label) and a path that ends in a backslash, as an author might write them; the panel may escape more
+  // than the author did, but Pandoc must read the shown line back to the same attributes, and the fence line must not break.
+  for (const [open, exercise] of [['{.py-exercise tex="\\alpha" path="C:\\Kurs\\\\" say="\\"hi\\""}', true],
+    ['{.jsxgraph #board label="\\beta" dir="D:\\\\"}', false]]) {
+    const panel = panelOpening(open, { exercise });
+    assert.ok(panel.opening.startsWith(fence + '{') && panel.opening.endsWith('}'), panel.opening);
+    const [id, classes, attributes] = fenceAttributes(panel.opening);
+    const [wantId, wantClasses, wantAttributes] = fenceAttributes(fence + open);
+    assert.deepEqual([id, classes], [wantId, wantClasses], panel.opening);
+    assert.deepEqual(new Map(attributes), new Map(wantAttributes), panel.opening);
+  }
+});

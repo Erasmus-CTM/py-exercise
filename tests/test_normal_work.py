@@ -301,5 +301,51 @@ class OrdinaryWork(Guarded):
         self.assertEqual(calls, ['snapshot', 'restore'])
 
 
+class ForbiddenStatementVariants(unittest.TestCase):
+    """A forbidden statement is also forbidden in its other spellings (docs/reference.md, "Rule Checking"):
+    `for` covers `async for`, `with` covers `async with`, `try` covers `try ... except*`, `yield` covers `yield from`.
+    Comprehensions are not `for` statements and stay allowed."""
+
+    def blocked(self, code, keywords):
+        return harness.MODULE.violations(code, [], keywords, harness.MESSAGES)
+
+    def keyword(self, name):
+        return [harness.MESSAGES['forbidden_keyword'].format(name)]
+
+    def test_each_variant_is_blocked_with_its_statement(self):
+        cases = [
+            ('for', 'for x in []:\n    pass\n'),
+            ('for', 'async def f(xs):\n    async for x in xs:\n        pass\n'),
+            ('with', 'with open("f") as f:\n    pass\n'),
+            ('with', 'async def f(lock):\n    async with lock:\n        pass\n'),
+            ('try', 'try:\n    x = 1\nexcept ValueError:\n    pass\n'),
+            ('yield', 'def f(xs):\n    yield 1\n'),
+            ('yield', 'def f(xs):\n    yield from xs\n'),
+        ]
+        for name, code in cases:
+            with self.subTest(code=code):
+                self.assertEqual(self.blocked(code, [name]), self.keyword(name))
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), 'except* needs Python 3.11 or later')
+    def test_try_with_except_star_is_blocked_by_try(self):
+        code = 'try:\n    x = 1\nexcept* ValueError:\n    pass\n'
+        self.assertEqual(self.blocked(code, ['try']), self.keyword('try'))
+
+    def test_a_variant_is_not_blocked_by_another_keyword(self):
+        self.assertEqual(self.blocked('async def f(xs):\n    async for x in xs:\n        pass\n', ['with', 'yield', 'while']), [])
+        self.assertEqual(self.blocked('def f(xs):\n    yield from xs\n', ['for', 'with']), [])
+
+    def test_comprehensions_stay_allowed_when_for_is_forbidden(self):
+        for code in ['squares = [x * x for x in range(3)]\n', 'async def f(xs):\n    return [x async for x in xs]\n']:
+            with self.subTest(code=code):
+                self.assertEqual(self.blocked(code, ['for']), [])
+
+    def test_an_answer_with_a_variant_is_not_run(self):
+        # Through the exercise check of the published examples: a blocked answer is reported, not run.
+        exercise = {'forbidden-imports': [], 'forbidden-keywords': ['yield'], 'tests': 'assert list(f([1])) == [1]'}
+        self.assertEqual(harness.check(exercise, 'def f(xs):\n    yield from xs\n'), 'blocked')
+        self.assertEqual(harness.check(exercise, 'def f(xs):\n    return iter(xs)\n'), 'pass')
+
+
 if __name__ == '__main__':
     unittest.main()
