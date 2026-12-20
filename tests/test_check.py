@@ -639,3 +639,10 @@ check("$x$", "$y$")''', MESSAGES)['tests']
         self.assertIn("it's late", rows[0]['message'])
         self.assertTrue(rows[1]['mathHint'])
         self.assertNotIn('mathHint', rows[2])
+
+    @unittest.skipUnless(sp is not None, 'needs SymPy')
+    def test_exact_numeric_values(self):
+        for left, right in [(sp.Rational(1, 2), 0.5), (0.5, sp.Rational(1, 2)),
+                            (sp.Integer(1), 1.0), (sp.Integer(2), 2+0j), (sp.Float(2), 2)]:
+            self.assertTrue(MODULE._same(left, right, 0))
+        self.assertFalse(MODULE._same(sp.Integer(2**53 + 1), float(2**53), 0))
