@@ -442,6 +442,11 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(value=f(5), expected=6)'), '`f(5)` should give 6, but gave 5.')
         self.assertEqual(message('assert all(check(f(k), k + 1) for k in [1])'), '`f(k)` should give 2, but gave 1.')
         self.assertEqual(message('check(none(1,  # the first\n           2), 3)'), '`none(1, 2)` gave nothing. Is a `return` missing?', 'without the comment')
+        self.assertEqual(message('check(none(1,  # the first\n           # and the second\n\n           2), 3)'),
+                         '`none(1, 2)` gave nothing. Is a `return` missing?', 'several comment lines and an empty line: one space')
+        self.assertEqual(message('check(f([1, 2])\n      [0], 2)'), '`f([1, 2])[0]` should give 2, but gave 1.', 'an index on the next line')
+        self.assertEqual(message('check(f("ab")\n      .upper(), "AC")'), '`f("ab").upper()` should give \'AC\', but gave \'AB\'.')
+        self.assertEqual(message('check(f(2) in\n      [1, 3], True)'), '`f(2) in [1, 3]` should give True, but gave False.', 'after a keyword the space stays')
         self.assertEqual(message('check(f(\n    "a # b"), 1)'), "`f(\"a # b\")` should give 1, but gave 'a # b'.")
         self.assertEqual(message('check(f(\"\"\"a\n  b\"\"\"), 1)'), "`f(\"\"\"a\n  b\"\"\")` should give 1, but gave 'a\\n  b'.",
                          'a text in quotes stays as it is written')
