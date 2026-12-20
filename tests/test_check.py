@@ -385,6 +385,22 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(f(1) * [0] * 50 + [f(1)], [0] * 50 + [2])'), '`(f(1) * [0] * 50 + [f(1)])[50]` should give 2, but gave 1.')
         self.assertEqual(message('check(f({"k": [0] * 40 + [1]}), {"k": [0] * 40 + [2]})'), '`f({"k": [0] * 40 + [1]})[\'k\'][40]` should give 2, but gave 1.')
 
+    def test_two_long_texts_that_differ_after_the_cut_are_shown_from_shortly_before_the_difference(self):
+        self.assertEqual(message('check(f("a" * 100 + "b"), "a" * 100 + "c")'), '`f("a" * 100 + "b")[90:]` should give \'aaaaaaaaaac\', but gave \'aaaaaaaaaab\'.')
+        self.assertEqual(message('check(f("x" * 300), "x" * 299 + "y")'), '`f("x" * 300)[289:]` should give \'xxxxxxxxxxy\', but gave \'xxxxxxxxxxx\'.')
+        self.assertEqual(message('check(f("a" * 100), "a" * 101)'), '`f("a" * 100)[90:]` should give \'aaaaaaaaaaa\', but gave \'aaaaaaaaaa\'.',
+                         'one text is the start of the other')
+        self.assertEqual(message('check(f(["a" * 100 + "b"]), ["a" * 100 + "c"])'),
+                         '`f(["a" * 100 + "b"])[0][90:]` should give \'aaaaaaaaaac\', but gave \'aaaaaaaaaab\'.', 'a text in a list')
+        self.assertEqual(message('check(f("a" * 100 + "b") + "", "a" * 100 + "c")'),
+                         '`(f("a" * 100 + "b") + "")[90:]` should give \'aaaaaaaaaac\', but gave \'aaaaaaaaaab\'.')
+        self.assertEqual(message('check(f(b"a" * 100 + b"b"), b"a" * 100 + b"c")'), '`f(b"a" * 100 + b"b")[90:]` should give b\'aaaaaaaaaac\', but gave b\'aaaaaaaaaab\'.')
+        self.assertEqual(message('check(f("\\U000e0001" * 30 + "b"), "\\U000e0001" * 30 + "c")'),
+                         '`f("\\U000e0001" * 30 + "b")[23:]` should give \'%sc\', but gave \'%sb\'.' % ('\\U000e0001' * 7, '\\U000e0001' * 7),
+                         'characters written long: from where the difference can be read')
+        self.assertEqual(message('check(f("a" * 100), "b" * 100)'), '`f("a" * 100)` should give \'%s\u2026, but gave \'%s\u2026.' % ('b' * 78, 'a' * 78),
+                         'a difference before the cut: the texts as they are')
+
     def test_the_call_is_the_first_argument_as_written_on_one_line(self):
         self.assertEqual(message('check(\n    f(\n        3),\n    4)'), '`f(3)` should give 4, but gave 3.')
         self.assertEqual(message('check(f(1) +\n      f(2), 4)'), '`f(1) + f(2)` should give 4, but gave 3.')

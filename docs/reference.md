@@ -322,6 +322,9 @@ catalogue, ctm-libs' `locales/py-exercise.js`):
   When the item where two lists differ is cut off, or reads the same, the
   sentence names the first item that differs:
   "`signal(100)[57]` should give 0.25, but gave 0."
+  Two long texts that differ only after the cut are shown from shortly before
+  their first difference:
+  "`letter("Mia")[92:]` should give 'week later.', but gave 'week later'."
 - "`hertz(0.5)` gave nothing. Is a `return` missing?" when the result is `None`
   and something else is expected.
 - "`grid(2)` should give a result of size 2×2, but its size is 2×3." when the
