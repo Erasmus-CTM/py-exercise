@@ -5,10 +5,12 @@ py-exercise.lua starts this file when an exercise has `## RIGHT ##` / `## WRONG 
 
 The checks are the ones the browser runs: `violations` and `run` are read from the Python text that
 py-exercise.js installs in Pyodide (MODULE_PY), so a model answer is judged exactly as a learner's
-answer is. This file is also imported by tests/test_example_checks.py (browser_python, browser_module).
+answer is, with the same `check(...)` in the tests (its messages are the English ones built into MODULE_PY).
+This file is also imported by tests/test_example_checks.py (browser_python, browser_module).
 
 Request:  {"exercises": [{"label": "...", "forbidden-imports": [...], "forbidden-keywords": [...],
-                          "tests": "...", "right": "..." or null, "wrong": ["...", ...]}]}
+                          "tests": "...", "right": "..." or null, "wrong": ["...", ...],
+                          "learner-check": true when the starter defines check (absent otherwise)}]}
 Answer:   {"results": [{"label": "...", "skipped": "numpy" or null, "problems": ["...", ...]}]}
           or {"error": "..."} when the request could not be read.
 """
@@ -95,14 +97,15 @@ def judge(module, exercise, code):
         if found:
             return 'blocked', list(found)
     with contextlib.redirect_stdout(io.StringIO()):
-        result = module.run(code, exercise.get('tests') or '', MESSAGES)
+        result = module.run(code, exercise.get('tests') or '', MESSAGES, {'check': not exercise.get('learner-check')})
     if result['student_error']:
         lines = [line for line in result['student_error'].strip().splitlines() if line.strip()]
         return 'error', [lines[-1] if lines else 'an error']
     tests = result['tests']
     if not tests:
         return 'empty', []
-    failed = ['test %d%s' % (number, ': ' + test['message'] if test.get('message') else '')
+    # A message's own full stop is left out: the details are joined with "; " and the sentence ends with one.
+    failed = ['test %d%s' % (number, ': ' + test['message'].rstrip(' .') if test.get('message') else '')
               for number, test in enumerate(tests, 1) if not test['passed']]
     return ('fail', failed) if failed else ('pass', [])
 

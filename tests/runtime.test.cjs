@@ -1060,3 +1060,39 @@ test('a reload before the save delay never pairs edited code with the old result
   assert.deepEqual((await after.exported())[0], { label: 'add', passed: 0, total: 0, tests: [] });
   after.dom.window.close();
 });
+
+// check(...) in the tests: the page passes the texts of a failed case without a hint (ctm-libs' catalogue, the page's language)
+// to Python with the other messages, and tells it to leave check alone when the learner writes a function named check.
+test('a check run gets the check() texts in the page language, and the learner-check flag', async t => {
+  const {w, dom, editors} = page([
+    { id: 1, label: 'add', starter: 'def add(a, b):\n    return a + b', tests: 'check(add(1, 2), 3)', forbiddenImports: [], forbiddenKeywords: [] },
+    { id: 2, label: 'own', starter: 'def check(pw):\n    return a + b', tests: 'assert check("abcd")', forbiddenImports: [], forbiddenKeywords: [], learnerCheck: true },
+  ]);
+  t.after(() => dom.window.close());
+  w.__pyExerciseConfig.lang = 'nb';
+  const runs = [];
+  w.CTMWorker.start = async () => {
+    const py = fakeInterpreter();
+    const set = py.globals.set;
+    py.globals.set = (name, value) => {
+      if (name === '_ctm_py_request' && JSON.parse(value).function === 'run') runs.push(JSON.parse(value).args);
+      set(name, value);
+    };
+    return py;
+  };
+  w.eval(source);
+  await until(() => editors.length === 2);
+  const nb = w.CTMLocales.table('py-exercise', 'nb');
+  for (const id of [1, 2]) {
+    const button = w.document.querySelector('#py-exercise-' + id + ' .py-exercise-check');
+    button.click();
+    await until(() => runs.length === id && !button.disabled);
+  }
+  const [first, second] = runs;
+  assert.equal(first[2].check_value, nb.msgCheckValue);
+  assert.equal(first[2].check_none, nb.msgCheckNone);
+  assert.equal(first[2].check_shape, nb.msgCheckShape);
+  assert.match(first[2].check_value, /^`\{call\}` skulle gi \{expected\}, men ga \{got\}\.$/);
+  assert.deepEqual(first[3], { check: true });
+  assert.deepEqual(second[3], { check: false });
+});
