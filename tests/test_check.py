@@ -502,6 +502,14 @@ class RenderTimeGrading(unittest.TestCase):
                                     'test 2: `hertz(0.5)` should give 2, but gave 3.0; test 3: `hertz(2)` should give 0.5, but gave 1.5.'],
                          "one full stop at the end, none before a ';'")
 
+    def test_a_hint_that_ends_in_an_ellipsis_or_a_question_mark_keeps_it(self):
+        problems = render_checks.check_exercise(self.exercise(
+            tests='check(hertz(2), 0.5, "About 0.333...")\ncheck(hertz(0.5), 2, "How many periods fit into one second?")',
+            right='def hertz(T):\n    return T'))['problems']
+        self.assertEqual(problems, ['the model answer (## RIGHT ##) fails test 1: About 0.333...; test 2: How many periods fit into one second?'])
+        problems = render_checks.check_exercise(self.exercise(tests='check(hertz(2), 0.5, "Not 2.")', right='def hertz(T):\n    return T'))['problems']
+        self.assertEqual(problems, ['the model answer (## RIGHT ##) fails test 1: Not 2.'])
+
     def test_a_mistake_that_passes_is_reported(self):
         problems = render_checks.check_exercise(self.exercise(wrong=['def hertz(T):\n    return 1 / T + 1e-12']))['problems']
         self.assertEqual(problems, ['typical mistake 1 (## WRONG ##) passes all tests, so the tests accept a wrong answer.'])

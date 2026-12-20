@@ -105,7 +105,7 @@ def judge(module, exercise, code):
     if not tests:
         return 'empty', []
     # A message's own full stop is left out: the details are joined with "; " and the sentence ends with one.
-    failed = ['test %d%s' % (number, ': ' + test['message'].rstrip(' .') if test.get('message') else '')
+    failed = ['test %d%s' % (number, ': ' + without_full_stop(test['message']) if test.get('message') else '')
               for number, test in enumerate(tests, 1) if not test['passed']]
     return ('fail', failed) if failed else ('pass', [])
 
@@ -231,9 +231,15 @@ def grade(exercise, code):
     return 'error', ['the Python process ended without a result (exit code %s)%s' % (process.returncode, ': ' + tail if tail else '')]
 
 
+def without_full_stop(text):
+    """`text` without its last full stop; an ellipsis ("About 0.333...") stays."""
+    return re.sub(r'(?<!\.)\.$', '', text.rstrip())
+
+
 def sentence(text):
-    """`text` with exactly one full stop at the end."""
-    return text.rstrip(' .') + '.'
+    """`text` with exactly one full stop at the end, unless it ends in a question mark, an exclamation mark or an ellipsis."""
+    text = without_full_stop(text)
+    return text if text.endswith(('?', '!', '...', '\u2026')) else text + '.'
 
 
 def check_exercise(exercise):
