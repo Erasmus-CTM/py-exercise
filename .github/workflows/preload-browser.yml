@@ -2,7 +2,8 @@ name: Packages per page (browser)
 # The Python packages an exercise imports arrive in the page's start stage, before the first Check:
 # real pages in Chromium with real Pyodide (tests/browser/preload.mjs). The ctm-libs is the one the
 # head commit's CTM-Review-Refs trailer names, else the current main (a ctm-libs without the page's
-# package list, API level 4, skips the test).
+# package list, API level 4, skips the test). The same job runs the result announcement
+# (tests/browser/status.mjs) and the test cases written with check() (tests/browser/check.mjs).
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -62,3 +63,5 @@ jobs:
         run: node tests/browser/preload.mjs
       - name: Result announcement (status region)
         run: node tests/browser/status.mjs
+      - name: Test cases written with check() (messages in the page language)
+        run: node tests/browser/check.mjs

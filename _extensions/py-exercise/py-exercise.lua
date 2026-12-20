@@ -2,9 +2,12 @@
 -- languages, the Python runtime, AI feedback, the JSXGraph check) is found by
 -- the canonical bootstrap, which stops the render with the install command
 -- when CTM Assessment is missing, and with the update command when its
--- ctm-libs is older than interface level 4 (ctm.ui.exercise is level 3,
--- ctm.python, the page's list of Python packages, level 4).
-local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 4})
+-- ctm-libs is older than interface level 5 (ctm.ui.exercise is level 3,
+-- ctm.python, the page's list of Python packages, level 4, and the texts of
+-- check(...) without a hint, msgCheckValue, msgCheckNone and msgCheckShape, level 5).
+local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 5})
+-- The check(...) calls of the tests, read at render time (check-calls.lua).
+local checkCalls = dofile(quarto.utils.resolve_path("check-calls.lua"))
 
 -- Decided per page in the first pass: ctm-libs' feedback preparation runs for
 -- exercise feedback or for `.ai-feedback` activities on the page; not otherwise.
@@ -38,15 +41,19 @@ end
 --
 --   ```{.py-exercise}
 --   #| label: my-task
---   #| caption: Aufgabe 1 – Addition
+--   #| caption: Task 1 – Addition
 --   #| forbidden-imports: os, sys
 --   #| forbidden-keywords: sorted, for
 --   def add(a, b):
 --       pass
 --   ## TESTS ##
---   assert add(1, 2) == 3, "add(1, 2) sollte 3 ergeben"
---   assert add(0, 0) == 0, "add(0, 0) sollte 0 ergeben"
+--   check(add(1, 2), 3, "Add both numbers.")
+--   check(add(0, 0), 0)
+--   assert add(2, 2) == 4, "A plain assert is a test too"
 --   ```
+--
+-- One top-level statement after `## TESTS ##` is one test. check(value, expected, hint=None, *, tol=1e-8) is
+-- py-exercise's test case (MODULE_PY in py-exercise.js); without a hint, a failed case says what was expected.
 --
 -- Optional, after the tests: `## RIGHT ##` (a model answer) and `## WRONG ##` (a typical mistake, once for each).
 -- They are run at render time and never reach the page.
@@ -317,6 +324,26 @@ local function notFound(err)
   return err.error_code == 127 or err.error_code == 9009
 end
 
+----
+-- check(...) calls that cannot run (fewer than two values, an unknown keyword, ...) stop the render, all of the page's at once.
+----
+local checkCallProblems = {}
+
+-- learnerCheck: the starter defines check (the learner writes it), so check(...) in the tests is the learner's function.
+local function readCheckCalls(where, tests, learnerCheck)
+  if learnerCheck then return end
+  for _, found in ipairs(checkCalls.problems(tests)) do
+    table.insert(checkCallProblems, "  - " .. where .. ": `" .. found.call .. "`: " .. found.problem .. ".")
+  end
+end
+
+local function stopOnCheckCalls()
+  if #checkCallProblems == 0 then return end
+  ctm.fail("py-exercise: " .. (#checkCallProblems == 1 and "a test written with check(...) cannot run" or "tests written with check(...) cannot run")
+    .. " (exercise: call: what is wrong):\n" .. table.concat(checkCallProblems, "\n")
+    .. "\nA test case is check(value, expected), with an optional hint and tolerance: check(f(2), 4, \"A hint\", tol=1e-6).")
+end
+
 local function runRenderChecks()
   if #renderChecks == 0 then return end
   local input = quarto.json.encode({exercises = renderChecks})
@@ -435,7 +462,9 @@ local function CodeBlock(el)
   if not quarto.doc.is_format("html") then
     -- Other formats print the block as it is, but never a model answer or a typical mistake.
     local code, options = parseBlockOptions(el.text)
-    splitCode(code, options["label"] or "an exercise")  -- the same placement checks as for HTML
+    -- the same placement and check(...) checks as for HTML
+    local starter, tests = splitCode(code, options["label"] or "an exercise")
+    readCheckCalls(options["label"] or "an exercise", tests, checkCalls.defines(starter))
     el.text = visibleText(el.text)
     return el
   end
@@ -448,6 +477,8 @@ local function CodeBlock(el)
   local code, opts = parseBlockOptions(el.text)
   warnUnknownOptions(opts, divId)
   local starter, tests, hidden = splitCode(code, opts["label"] or divId)
+  local learnerCheck = checkCalls.defines(starter)
+  readCheckCalls(opts["label"] or divId, tests, learnerCheck)
   -- The umbrella collector receives exactly the fragments this component runs.
   -- It is initialized by the page hook, after this filter has been loaded.
   local imports = rawget(_G, "__ctmAuthorImports")
@@ -484,7 +515,7 @@ local function CodeBlock(el)
   if hidden then
     table.insert(renderChecks, {
       label = opts["label"] or divId, ["forbidden-imports"] = forbiddenImports, ["forbidden-keywords"] = forbiddenKeywords,
-      tests = tests, right = hidden.right, wrong = hidden.wrong,
+      tests = tests, right = hidden.right, wrong = hidden.wrong, ["learner-check"] = learnerCheck or nil,
     })
   end
 
@@ -510,6 +541,7 @@ local function CodeBlock(el)
     forbiddenImports  = forbiddenImports,
     forbiddenKeywords = forbiddenKeywords,
     showTestHints     = cellShowTestHints,
+    learnerCheck      = learnerCheck or nil,
     task              = ai and opts["task"] or nil,
     policySelection   = feedbackEnabled and selection or nil,
     feedbackContext   = feedbackEnabled and ctm.feedback.context(el, opts) or nil,
@@ -584,6 +616,7 @@ return {
     end },
   { CodeBlock = CodeBlock },
   { Pandoc = function(doc)
+      stopOnCheckCalls()  -- in every format, before any answer is run
       if not quarto.doc.is_format("html") then return doc end
       runRenderChecks()
       return doc
