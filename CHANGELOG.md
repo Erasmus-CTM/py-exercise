@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tests with zero tolerance also compare extended precision NumPy numbers by their exact value.
+
 - Tests now catch missing array entries, different sizes of empty arrays and differences between large numbers. Messages distinguish long texts and different kinds of truth values. Teachers can include formulas in hints with dollar signs. A misspelt page option now gives a warning or stops a strict build.
 
 - **The guides and examples write tests with `check(...)`** (documentation and examples only). The reference has a new section, "Writing tests": the form of a test case, what counts as the same, what the student sees, the `check(...)` mistakes that stop the render, and when a plain `assert` is the better test (printed output, for example). The basic and full examples of the reference, the authoring guide and the example pages (`example.qmd`, `example-mini.qmd`, `example-en.qmd`, `examples/_feedback-policies.qmd`) use `check(...)`; the tests of printed output and of recursion in `example-en.qmd` stay `assert`. The table rows for `show-test-hints` say that it hides the hint and the generated sentence alike. `tests/test_greeting_example.py` now grades the greeting example through the page's Python (`run`), which gives the tests `check`. Tests: `tests/test_example_checks.py` (the example pages' right and wrong programs; every documented starter compiles and fails its tests), `tests/test_greeting_example.py`.

@@ -13,14 +13,14 @@ const skip = spawnSync(quarto, ['--version']).error ? 'Quarto required' : false;
 const exercise = '```{py-exercise}\n#| task: Return two.\ndef answer():\n    return 0\n## TESTS ##\nassert answer() == 2\n```\n';
 const INSTALL = 'Install CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz';
 
-function render(front, body, { withCtmLibs = true, env = renderEnv, prepareCtmLibs } = {}) {
+function render(front, body, { withCtmLibs = true, env = renderEnv, filters = "py-exercise", prepareCtmLibs } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-render-'));
   fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
   if (withCtmLibs) {
     const libs = install(dir);
     if (prepareCtmLibs) prepareCtmLibs(libs);
   }
-  fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: html\nfilters: [py-exercise]\n' + front + '---\n\n' + body);
+  fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: html\nfilters: [' + filters + ']\n' + front + '---\n\n' + body);
   const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env, encoding: 'utf8', timeout: 120000 });
   const html = fs.existsSync(path.join(dir, 'page.html')) ? fs.readFileSync(path.join(dir, 'page.html'), 'utf8') : '';
   const files = html ? [...html.matchAll(/<(?:script src|link href)="([^"]*quarto-contrib[^"]*)"/g)].map(m => m[1]) : [];
@@ -263,8 +263,9 @@ test('an exercise that imports nothing outside the standard library adds no list
 
 test('a misspelt Python restriction warns and stops a strict build', {skip}, () => {
   for (const strict of [false, true]) {
-    const r = render('ctm-assessment:\n  strict: ' + strict + '\npy-exercise:\n  forbiden-keywords: [sum]\n', exercise);
-    assert.match(r.stderr, /forbiden-keywords/);
+    const r = render('ctm-assessment:\n  strict: ' + strict + '\npy-exercise:\n  forbiden-keywords: [sum]\n', exercise,
+      {filters: 'ctm-libs, py-exercise, _extensions/ctm-libs/ctm-libs-end.lua'});
+    assert.match(r.stderr, /py-exercise: unknown option forbiden-keywords/);
     assert.equal(r.status === 0, !strict, r.stderr);
   }
 });

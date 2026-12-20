@@ -288,6 +288,8 @@
     "    # SymPy compares the form of two numbers with ==. Compare their exact values instead.",
     "    from fractions import Fraction",
     "    sp = _sys.modules.get(\"sympy\")",
+    "    if hasattr(x, \"as_integer_ratio\"):",
+    "        return Fraction(*x.as_integer_ratio())",
     "    return Fraction(sp.Rational(x) if sp is not None and isinstance(x, sp.Number) else x)",
     "",
     "def _close(value, expected, tol):",
