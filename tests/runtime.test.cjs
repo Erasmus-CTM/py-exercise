@@ -20,7 +20,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 // One namespace per fake worker, like Pyodide's globals. The private module
 // is installed per interpreter. Evaluation reads the namespace when it
 // runs, after an asynchronous hop.
-function fakeInterpreter({ noTests = false } = {}) {
+function fakeInterpreter({ noTests = false, hint = null } = {}) {
   const globals = new Map();
   const modules = new Set();
   const self = {
@@ -39,7 +39,7 @@ function fakeInterpreter({ noTests = false } = {}) {
       self.runs++;
       const [student, tests] = request.args;
       const passed = student.includes('return a + b') && tests.includes('add(');
-      return JSON.stringify({ stdout: '', student_error: null, tests: noTests ? [] : [{ passed, message: tests }] });
+      return JSON.stringify({ stdout: '', student_error: null, tests: noTests ? [] : [hint || { passed, message: tests }] });
     },
     runs: 0,
     encoded: [],
@@ -1095,4 +1095,19 @@ test('a check run gets the check() texts in the page language, and the learner-c
   assert.match(first[2].check_value, /^`\{call\}` skulle gi \{expected\}, men ga \{got\}\.$/);
   assert.deepEqual(first[3], { check: true });
   assert.deepEqual(second[3], { check: false });
+});
+
+test('only the formula in a hint goes to the renderer', async t => {
+  const {w, dom} = page(exercises());
+  t.after(() => dom.window.close());
+  w.exerciseWorker = Promise.resolve(fakeInterpreter({hint: {passed: false, message: '<img> Use $x^2$', mathHint: true}}));
+  w.eval(source);
+  let formulas;
+  w.CTMAssets.typeset = async nodes => { formulas = [...nodes].map(n => n.dataset.tex); };
+  await until(() => w.document.querySelector('.py-exercise-check'));
+  await tick(20);
+  w.document.querySelector('.py-exercise-check').click();
+  await until(() => formulas);
+  assert.deepEqual(formulas, ['x^2']);
+  assert.equal(w.document.querySelector('.py-exercise-hint img'), null);
 });

@@ -434,6 +434,7 @@ end
 local function Meta(meta)
   if not quarto.doc.is_format("html") then return meta end
   ctm.settings.load(meta)
+  ctm.settings.declare("py-exercise", {"feedback", "forbidden-imports", "forbidden-keywords", "show-test-hints", "submission", "submission-key"})
   lang = ctm.locale.resolve("py-exercise")
   -- `py-exercise: stop-after`, `ctm-assessment: stop-after`, 20 seconds.
   stopAfter = ctm.runtime.stopAfter("py-exercise")
