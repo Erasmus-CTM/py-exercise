@@ -260,3 +260,11 @@ test('an exercise that imports nothing outside the standard library adds no list
   assert.equal(r.status, 0, r.stderr);
   assert.equal(pageList(r.html), null);
 });
+
+test('a misspelt Python restriction warns and stops a strict build', {skip}, () => {
+  for (const strict of [false, true]) {
+    const r = render('ctm-assessment:\n  strict: ' + strict + '\npy-exercise:\n  forbiden-keywords: [sum]\n', exercise);
+    assert.match(r.stderr, /forbiden-keywords/);
+    assert.equal(r.status === 0, !strict, r.stderr);
+  }
+});

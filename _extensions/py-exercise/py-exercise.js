@@ -288,16 +288,23 @@
     "    # value and expected are real numbers: NaN matches NaN, an infinity only itself",
     "    if _special(expected, _math.isnan):",
     "        return _special(value, _math.isnan)",
-    "    if _special(expected, _math.isinf):",
+    "    if tol == 0 or _special(expected, _math.isinf) or _special(value, _math.isinf):",
     "        return bool(value == expected)",
     "    try:",
     "        return bool(abs(value - expected) <= tol * max(1, abs(expected)))",
-    "    except OverflowError:  # an integer too large for a float",
-    "        return bool(value == expected)",
+    "    except OverflowError:  # keep very large integers out of floating point",
+    "        from fractions import Fraction",
+    "        return abs(Fraction(value) - Fraction(expected)) <= Fraction(tol) * max(1, abs(Fraction(expected)))",
     "",
     "def _close_complex(value, expected, tol):",
     "    if _cmath.isfinite(expected):",
-    "        return bool(abs(value - expected) <= tol * max(1, abs(expected)))",
+    "        if tol == 0:",
+    "            return bool(value == expected)",
+    "        try:",
+    "            return bool(abs(value - expected) <= tol * max(1, abs(expected)))",
+    "        except OverflowError:",
+    "            scale = max(1, abs(expected.real), abs(expected.imag))",
+    "            return abs(value / scale - expected / scale) <= tol * max(1 / scale, abs(expected / scale))",
     "    value = complex(value)  # a NaN or infinite part: part by part",
     "    return _close(value.real, expected.real, tol) and _close(value.imag, expected.imag, tol)",
     "",
@@ -306,6 +313,8 @@
     "    np = _sys.modules.get(\"numpy\")",
     "    if np is None or not (isinstance(value, np.ndarray) and isinstance(expected, np.ndarray)):",
     "        return None",
+    "    if np.ma.isMaskedArray(value) or np.ma.isMaskedArray(expected):",
+    "        return None  # a reduction would silently skip missing items",
     "    want, have = expected.dtype.kind, value.dtype.kind",
     "    if want not in \"biufc\" or have not in \"biufc\":",
     "        return None",
@@ -317,12 +326,15 @@
     "        return have == \"b\" and bool(np.array_equal(value, expected))",
     "    if have == \"b\" or (have == \"c\" and want != \"c\"):",
     "        return False",
+    "    for array in (value, expected):",
+    "        if array.dtype.kind in \"iu\" and np.abs(array.astype(float)).max() >= 2.0 ** 53:",
+    "            return None",
     "    if want == \"c\":",
     "        if not np.all(np.isfinite(expected)):",
     "            return None  # a NaN or infinite part: item by item",
     "        value, expected = value.astype(complex), expected.astype(complex)",
-    "    elif want in \"iu\" and have in \"iu\" and max(np.abs(value.astype(float)).max(), np.abs(expected.astype(float)).max()) >= 2.0 ** 53:",
-    "        return None  # integers that a float does not hold exactly: item by item",
+    "        if not np.all(np.isfinite(np.abs(expected))):",
+    "            return None  # magnitude too large even though both parts are finite",
     "    else:",
     "        value, expected = value.astype(float), expected.astype(float)",
     "    with np.errstate(all=\"ignore\"):",
@@ -376,7 +388,7 @@
     "def _shape(x):",
     "    # The size of a list, tuple or array in each direction ((2, 3): two rows of three), or None when the rows differ.",
     "    np = _sys.modules.get(\"numpy\")",
-    "    if np is not None and isinstance(x, np.ndarray) and x.dtype != object:",
+    "    if np is not None and isinstance(x, np.ndarray) and (x.dtype != object or not x.size):",
     "        return tuple(x.shape)",
     "    inner = None",
     "    for item in x:",
@@ -476,6 +488,11 @@
     "",
     "def _reads_the_same(value, expected, digits=6):",
     "    # Whether two values read the same with this many significant digits of every number (2 and 2.0000001 with 6)",
+    "    if isinstance(value, (str, bytes)) and type(value) is type(expected):",
+    "        # Compare visible contents even when repr chose different outer quotes.",
+    "        offset = 2 if isinstance(value, bytes) else 1",
+    "        if len(repr(value)) > _SHOWN and len(repr(expected)) > _SHOWN:",
+    "            return repr(value)[offset:_SHOWN-1] == repr(expected)[offset:_SHOWN-1]",
     "    return _show(value, _SHOWN, digits, plain=True) == _show(expected, _SHOWN, digits, plain=True)",
     "",
     "def _told_apart(expected, value):",
@@ -537,9 +554,14 @@
     "        if start is not None:  # two long texts that differ after the cut: from shortly before the difference, as f(x)[90:]",
     "            return _check_failure(texts, ((call if atom else \"(\" + call + \")\") + \"[%d:]\" % start, True), value[start:], expected[start:], tol, False)",
     "        want, have = _told_apart(expected, value)",
+    "        if isinstance(expected, bool) and want == have:",
+    "            have += \" (\" + type(value).__name__ + \")\"",
     "    return texts[\"check_value\"].format(call=call, expected=want, got=have)",
     "",
     "_NO_CHECK = object()  # the learner's code defined no check",
+    "",
+    "class _ValueMismatch(AssertionError):",
+    "    pass",
     "",
     "def _checker(messages, learner=_NO_CHECK):",
     "    # check for one run of the tests, the function the rewritten calls use to give it the text of their first argument,",
@@ -558,7 +580,7 @@
     "                return True",
     "            if hint:",
     "                raise AssertionError(hint)",
-    "            raise AssertionError(_check_failure(texts, site or (\"value\", True), value, expected, tol))",
+    "            raise _ValueMismatch(_check_failure(texts, site or (\"value\", True), value, expected, tol))",
     "        check.__qualname__ = \"check\"  # as Python names it in an error: check() missing 1 required positional argument",
     "        return check",
     "    check = case(None)",
@@ -770,7 +792,10 @@
     "                    exec(single, namespace)",
     "                    results[\"tests\"].append({\"passed\": True})",
     "                except AssertionError as error:",
-    "                    results[\"tests\"].append({\"passed\": False, \"message\": str(error) if str(error) else messages[\"assertion_failed\"]})",
+    "                    failure = {\"passed\": False, \"message\": str(error) or messages[\"assertion_failed\"]}",
+    "                    if not isinstance(error, _ValueMismatch) and any(mark in str(error) for mark in (\"$\", \"\\\\(\", \"\\\\[\")):",
+    "                        failure[\"mathHint\"] = True",
+    "                    results[\"tests\"].append(failure)",
     "                except (Exception, SystemExit) as error:",
     "                    results[\"tests\"].append({\"passed\": False, \"message\": messages[\"test_error\"].format(error)})",
     "                finally:",
@@ -899,6 +924,18 @@
       html += '<div class="py-exercise-some-failed">' + L.someFailed(passed, total) + '</div>';
     }
 
+    function hintHtml(test) {
+      if (!test.mathHint) return escapeHtml(test.message);
+      const parts = test.message.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g);
+      return parts.map(function (part, index) {
+        if (!(index % 2)) return escapeHtml(part);
+        const width = part.startsWith('$') && !part.startsWith('$$') ? 1 : 2;
+        const display = part.startsWith('$$') || part.startsWith('\\[');
+        return '<span class="py-hint-math tex2jax_ignore mathjax_ignore" data-display="' + display +
+          '">' + escapeHtml(part.slice(width, -width)) + '</span>';
+      }).join('');
+    }
+
     if (total > 1) {
       html += '<ul class="py-exercise-test-list">';
       tests.forEach(function (t, i) {
@@ -907,17 +944,22 @@
         } else {
           html +=
             '<li class="py-test-fail">✗ Test ' + (i + 1) +
-            (showHints !== false && t.message ? ': ' + escapeHtml(t.message) : '') +
+            (showHints !== false && t.message ? ': ' + hintHtml(t) : '') +
             '</li>';
         }
       });
       html += '</ul>';
     } else if (!allPass && showHints !== false && tests[0] && tests[0].message) {
-      html += '<div class="py-exercise-hint">' + escapeHtml(tests[0].message) + '</div>';
+      html += '<div class="py-exercise-hint">' + hintHtml(tests[0]) + '</div>';
     }
 
     html += '</div>';
     area.innerHTML = html;
+    if (window.CTMAssets?.typeset) {
+      const formulas = area.querySelectorAll('.py-hint-math');
+      for (const node of formulas) node.dataset.tex = node.textContent;
+      window.CTMAssets.typeset(formulas).catch(error => console.warn(error));
+    }
   }
 
   // ---------------------------------------------------------------------------

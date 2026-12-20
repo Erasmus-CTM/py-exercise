@@ -278,7 +278,7 @@ the name `check` another value while a test runs: the later cases of that test
 (in a loop, in `all(...)`, after `and`) are graded by py-exercise's `check`
 too, and the next test starts with it again. Tests that use the name `check`
 for something of their own (`check = ...`, `def check`, a parameter named
-`check`) call their own. A `check` in a loop
+`check`) call their own. Define a helper directly. Changing `globals()["check"]` inside a test does not replace the grader for that test. A `check` in a loop
 belongs to the one test that the loop is: `for n in range(5): check(double(n), 2 * n)`
 is one test, which fails at the first wrong case. `check` returns `True` when the
 case passes, so it also works inside `assert` or `all(...)`.
@@ -314,6 +314,8 @@ integral, derivative, limit, sum or product that is not worked out (`Integral(..
 `Subs(Derivative(...), ...)`) does not count as a number. To ask for the
 exact value, write the expected value with SymPy: `check(root(), sympy.sqrt(2))`
 compares with `==`, so a result of `1.41421356237` does not pass.
+SymPy integers and rational numbers follow the numeric tolerance rule.
+For an exact fraction use `assert answer() == sympy.Rational(1, 3)`.
 
 ### What the student sees
 

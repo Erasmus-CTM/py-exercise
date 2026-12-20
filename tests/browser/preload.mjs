@@ -68,7 +68,14 @@ async function checkExercise(handle, index = 0) {
 const once = async handle => {
   for (const [name, bytes] of Object.entries(H.fetchedPackages(handle.log, packages))) {
     const entry = Object.values(packages).find(p => p.name.toLowerCase().replace(/[-_.]+/g, '-') === name);
-    assert.ok(bytes <= (await H.pyodideFile(entry.file_name)).length, name + ' was fetched more than once');
+    // Chromium can report more transferred bytes than the file length for
+    // a single response. Count whole downloads directly, and bound ranges separately.
+    const requests = handle.log.requests.filter(r => r.name === entry.file_name && r.bytes > 0);
+    if (requests.some(r => !r.range)) {
+      assert.equal(requests.length, 1, name + ' was fetched more than once');
+    } else {
+      assert.ok(bytes <= (await H.pyodideFile(entry.file_name)).length, name + ' was fetched more than once');
+    }
   }
 };
 

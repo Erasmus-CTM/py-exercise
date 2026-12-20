@@ -618,3 +618,24 @@ class RenderTimeGrading(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ComparisonBoundaries(unittest.TestCase):
+    @needs_numpy
+    def test_array_and_scalar_limits(self):
+        result = MODULE.run('import numpy as np', '''check(np.ma.array([1, 3], mask=[0, 1]), np.array([1, 2]))
+check(np.empty((0,3), object), np.empty((0,2), object))
+check(np.empty((0,3), object), np.empty((0,3)))
+check(2**53+1, float(2**53), tol=0)
+check(np.array([2**53+1]), np.array([float(2**53)]), tol=0)
+check(10**400+1, 10**400)
+check(np.array([1e308+1.5e308j]), np.array([1.1e308+1.5e308j]))''', MESSAGES)
+        self.assertEqual([r['passed'] for r in result['tests']], [False, False, True, False, False, True, False])
+
+    def test_quotes_and_math(self):
+        rows = MODULE.run("s = 'x'*100", '''check(s+" its late", s+" it's late")
+check(0, 1, "Use $x^2$")
+check("$x$", "$y$")''', MESSAGES)['tests']
+        self.assertIn("it's late", rows[0]['message'])
+        self.assertTrue(rows[1]['mathHint'])
+        self.assertNotIn('mathHint', rows[2])
