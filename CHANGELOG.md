@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **py-exercise asks for ctm-libs interface level 4** (nothing changes with a current CTM Assessment). Every exercise adds its code to the page's list of Python packages (`ctm.python`, level 4) and uses the saved-answer interface (`ctm.ui.exercise`, level 3), so `py-exercise.lua` now passes `{api = 4}` to the bootstrap. With an older ctm-libs the render stops with "py-exercise needs a newer ctm-libs than ... Update CTM Assessment: ..." instead of building the page without the package list; an older ctm-libs without the list is no longer accepted. Test: `tests/render.test.cjs`.
+
 - **A forbidden statement is also forbidden in its other spellings.** With `forbidden-keywords`, `for` now also blocks `async for`, `with` also `async with`, `try` also `try ... except*`, and `yield` also `yield from`; before, a student could get round the rule with these forms. Comprehensions are still allowed when `for` is forbidden. Tests: `tests/test_normal_work.py`.
 
 - **CI uses the one shared copy of the script that reads a review commit's dependency commits** (no behaviour change). `example.yml`, `publish-examples.yml` and `preload-browser.yml` take `tools/ci/review-dependencies.py` from the `main` of the ctm-assessment repository (a sparse checkout, as ctm-libs and math-exercise do) and log its commit with the other dependency commits. The copy in `.github/` is removed. `tests/ci-follow-main.test.cjs` fails if a copy comes back or a workflow runs one.
