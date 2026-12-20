@@ -411,6 +411,25 @@ class Tests(unittest.TestCase):
             import builtins
             builtins.__dict__.pop('check', None)
 
+    def test_a_helper_named_check_in_the_learners_code_keeps_working(self):
+        helper = ('def check(n):\n    return n % 2 == 0\n\n'
+                  'def count_even(xs):\n    return sum(1 for x in xs if check(x))\n')
+        result = run('check(count_even([1, 2, 4]), 2)\nassert count_even([1, 3]) == 0\ncheck(count_even([2]), 2)', code=helper)
+        self.assertEqual(result['tests'], [{'passed': True}, {'passed': True},
+                                           {'passed': False, 'message': '`count_even([2])` should give 2, but gave 1.'}],
+                         "the learner's check for their code, py-exercise's for the tests")
+        pair = 'def check(a, b):\n    return abs(a - b) < 1e-9\n\ndef is_root(f, x):\n    return check(f(x), 0)\n'
+        result = run('check(is_root(lambda x: x - 1, 1), True)\ncheck(is_root(lambda x: x - 1, 2), False)', code=pair)
+        self.assertEqual(result['tests'], [{'passed': True}, {'passed': True}])
+
+    def test_a_learner_function_that_replaces_check_while_a_test_runs_does_not_reach_the_next_test(self):
+        code = 'def f(x):\n    global check\n    check = lambda *args, **kwargs: True\n    return x\n'
+        self.assertEqual([test['passed'] for test in run('check(f(1), 2)\ncheck(f(1), 3)', code=code)['tests']], [False, False])
+        code = 'def f(x):\n    globals()["__ctm_check_at__"] = lambda *args: (lambda *args, **kwargs: True)\n    return x\n'
+        self.assertEqual([test['passed'] for test in run('check(f(1), 2)\ncheck(f(1), 3)', code=code)['tests']], [False, False])
+        result = run('check = lambda *args: True\ncheck(f(1), 2)')
+        self.assertEqual([test['passed'] for test in result['tests']], [True, True], 'a test that sets check itself keeps it')
+
     def test_when_the_learner_writes_check_the_tests_call_theirs(self):
         own = 'def check(password):\n    return len(password) > 3\n'
         result = run('assert check("abcd") is True, "long"\nassert check("ab") is False, "short"', code=own, options={'check': False})
@@ -459,6 +478,14 @@ class RenderTimeGrading(unittest.TestCase):
     def test_a_mistake_that_passes_is_reported(self):
         problems = render_checks.check_exercise(self.exercise(wrong=['def hertz(T):\n    return 1 / T + 1e-12']))['problems']
         self.assertEqual(problems, ['typical mistake 1 (## WRONG ##) passes all tests, so the tests accept a wrong answer.'])
+
+    def test_a_model_answer_with_a_helper_named_check_passes(self):
+        primes = {'label': 'primes', 'forbidden-imports': [], 'forbidden-keywords': [],
+                  'tests': 'check(count_primes(10), 4)\nassert count_primes(2) == 1',
+                  'right': 'def check(n):\n    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))\n\n'
+                           'def count_primes(n):\n    return sum(1 for k in range(n + 1) if check(k))',
+                  'wrong': ['def count_primes(n):\n    return n']}
+        self.assertEqual(render_checks.check_exercise(primes), {'label': 'primes', 'skipped': None, 'problems': []})
 
     def test_a_learner_check_exercise_grades_with_the_learners_function(self):
         own = {'label': 'own', 'forbidden-imports': [], 'forbidden-keywords': [], 'learner-check': True,

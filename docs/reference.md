@@ -269,8 +269,12 @@ assert replace("a") == "b", "An unusual test: a plain assert still works"
 
 `check` comes with py-exercise: the tests use it without an import, and it is
 never counted as a test itself. It is given to the tests after the student's
-code has run, so a student who writes a function named `check` cannot change
-the grading, and `check` does not exist while the student's code runs. A `check` in a loop
+code has run, and `check` does not exist while the student's code runs. A
+function named `check` that the student writes does not change the grading:
+the student's own code keeps calling it (a helper named `check` works as the
+student meant), and each `check(...)` line of the tests is graded by
+py-exercise's `check`, also when a function of the student's replaces `check`
+while a test runs. A `check` in a loop
 belongs to the one test that the loop is: `for n in range(5): check(double(n), 2 * n)`
 is one test, which fails at the first wrong case. `check` returns `True` when the
 case passes, so it also works inside `assert` or `all(...)`.
