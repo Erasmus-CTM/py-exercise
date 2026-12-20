@@ -52,15 +52,16 @@ test('without CTM Assessment or its library ctm-libs the render stops with the i
   assert.ok(r.stderr.includes(INSTALL), r.stderr);
 });
 
-test('py-exercise asks for ctm-libs interface level 4 and stops with the update command on an older ctm-libs', { skip }, () => {
-  // Level 4 is the page's list of Python packages (ctm.python), which every exercise adds its code to.
+test('py-exercise asks for ctm-libs interface level 5 and stops with the update command on an older ctm-libs', { skip }, () => {
+  // Level 4 is the page's list of Python packages (ctm.python), which every exercise adds its code to; level 5 has the
+  // texts of a failed check(...) without a hint (msgCheckValue, msgCheckNone, msgCheckShape).
   const lua = fs.readFileSync(path.join(__dirname, '../_extensions/py-exercise/py-exercise.lua'), 'utf8');
-  assert.match(lua, /dofile\(quarto\.utils\.resolve_path\("ctm-bootstrap\.lua"\)\)\("py-exercise", \{api = 4\}\)/);
+  assert.match(lua, /dofile\(quarto\.utils\.resolve_path\("ctm-bootstrap\.lua"\)\)\("py-exercise", \{api = 5\}\)/);
   const level = libs => {
     const file = path.join(libs, 'lua', 'ctm.lua');
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /, api = \d+\}/, 'ctm.lua declares its interface level');
-    fs.writeFileSync(file, text.replace(/, api = \d+\}/, ', api = 3}'));
+    fs.writeFileSync(file, text.replace(/, api = \d+\}/, ', api = 4}'));
   };
   const r = render('', exercise, { prepareCtmLibs: level });
   assert.notEqual(r.status, 0);

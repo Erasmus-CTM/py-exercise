@@ -2,9 +2,10 @@
 -- languages, the Python runtime, AI feedback, the JSXGraph check) is found by
 -- the canonical bootstrap, which stops the render with the install command
 -- when CTM Assessment is missing, and with the update command when its
--- ctm-libs is older than interface level 4 (ctm.ui.exercise is level 3,
--- ctm.python, the page's list of Python packages, level 4).
-local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 4})
+-- ctm-libs is older than interface level 5 (ctm.ui.exercise is level 3,
+-- ctm.python, the page's list of Python packages, level 4, and the texts of
+-- check(...) without a hint, msgCheckValue, msgCheckNone and msgCheckShape, level 5).
+local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 5})
 
 -- Decided per page in the first pass: ctm-libs' feedback preparation runs for
 -- exercise feedback or for `.ai-feedback` activities on the page; not otherwise.
