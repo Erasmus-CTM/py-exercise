@@ -646,3 +646,8 @@ check("$x$", "$y$")''', MESSAGES)['tests']
                             (sp.Integer(1), 1.0), (sp.Integer(2), 2+0j), (sp.Float(2), 2)]:
             self.assertTrue(MODULE._same(left, right, 0))
         self.assertFalse(MODULE._same(sp.Integer(2**53 + 1), float(2**53), 0))
+
+    @needs_numpy
+    def test_exact_extended_float(self):
+        self.assertTrue(MODULE._same(np.longdouble(1), 1, 0))
+        self.assertFalse(MODULE._same(np.longdouble(2), 1, 0))
