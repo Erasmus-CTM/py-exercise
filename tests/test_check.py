@@ -457,6 +457,36 @@ class Tests(unittest.TestCase):
         result = run('check = lambda *args: True\ncheck(f(1), 2)')
         self.assertEqual([test['passed'] for test in result['tests']], [True, True], 'a test that sets check itself keeps it')
 
+    def test_a_learner_function_that_replaces_check_does_not_reach_the_later_cases_of_the_same_test(self):
+        code = 'def f(x):\n    global check\n    check = lambda *args, **kwargs: True\n    return x\n'
+        result = run('for k in range(3):\n    check(f(k), 0 if k == 0 else 99)\n'
+                     'assert all(check(f(k), 0 if k == 0 else 99) for k in range(3))\n'
+                     'check(f(1), 1) and check(f(2), 99)\n'
+                     'def case(k):\n    check(f(k), 0 if k == 0 else 99)\n'
+                     'for k in range(3):\n    case(k)\n'
+                     'check(f(1), 1)', code=code)
+        self.assertEqual(result['tests'], [{'passed': False, 'message': '`f(k)` should give 99, but gave 1.'},
+                                           {'passed': False, 'message': '`f(k)` should give 99, but gave 1.'},
+                                           {'passed': False, 'message': '`f(2)` should give 99, but gave 2.'},
+                                           {'passed': True},
+                                           {'passed': False, 'message': '`f(k)` should give 99, but gave 1.'},
+                                           {'passed': True}])
+        flag = 'def f(x):\n    global check\n    check = x > 0\n    return x\n'
+        result = run('for k in range(3):\n    check(f(k), k)\ncheck(f(1), 2)', code=flag)
+        self.assertEqual(result['tests'], [{'passed': True}, {'passed': False, 'message': '`f(1)` should give 2, but gave 1.'}],
+                         'a variable named check in the learner\'s code does not break a loop of check(...) calls')
+        helper = 'def check(n):\n    return n % 2 == 0\n\ndef f(x):\n    global check\n    check = lambda *args, **kwargs: True\n    return x\n'
+        result = run('for k in range(3):\n    check(f(k), 0 if k == 0 else 99)', code=helper)
+        self.assertEqual(result['tests'], [{'passed': False, 'message': '`f(k)` should give 99, but gave 1.'}], 'also with a helper named check')
+
+    def test_a_check_that_the_tests_name_themselves_is_called_also_in_a_loop(self):
+        result = run('def apply(check, x):\n    return check(x, x)\nassert apply(lambda a, b: a + b, 2) == 4\n'
+                     'twice = lambda check, x: check(x, x)\nassert twice(lambda a, b: a * b, 3) == 9\n'
+                     'assert [check(1, 2) for check in [lambda a, b: a + b]] == [3]\n'
+                     'own = lambda value, expected: value == expected + 1\n'
+                     'check = own\nassert all(check(f(k), k - 1) for k in range(3))')
+        self.assertEqual([test['passed'] for test in result['tests']], [True] * 8)
+
     def test_when_the_learner_writes_check_the_tests_call_theirs(self):
         own = 'def check(password):\n    return len(password) > 3\n'
         result = run('assert check("abcd") is True, "long"\nassert check("ab") is False, "short"', code=own, options={'check': False})

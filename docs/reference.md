@@ -272,9 +272,13 @@ never counted as a test itself. It is given to the tests after the student's
 code has run, and `check` does not exist while the student's code runs. A
 function named `check` that the student writes does not change the grading:
 the student's own code keeps calling it (a helper named `check` works as the
-student meant), and each `check(...)` line of the tests is graded by
-py-exercise's `check`, also when a function of the student's replaces `check`
-while a test runs. A `check` in a loop
+student meant), and each `check(...)` call of the tests is graded by
+py-exercise's `check`. This also holds when a function of the student's gives
+the name `check` another value while a test runs: the later cases of that test
+(in a loop, in `all(...)`, after `and`) are graded by py-exercise's `check`
+too, and the next test starts with it again. Tests that use the name `check`
+for something of their own (`check = ...`, `def check`, a parameter named
+`check`) call their own. A `check` in a loop
 belongs to the one test that the loop is: `for n in range(5): check(double(n), 2 * n)`
 is one test, which fails at the first wrong case. `check` returns `True` when the
 case passes, so it also works inside `assert` or `all(...)`.
