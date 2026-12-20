@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The source panel under an example shows attribute values with backslashes correctly.** The panel rebuilds the opening line of a block (`{.py-exercise ...}`, `{.jsxgraph ...}`) from its attributes and escaped only quotes, so a value with a backslash, such as a TeX label `\alpha` or a Windows path, was shown wrongly, and a value ending in a backslash broke the shown line. `_filters/example-source.lua` now escapes backslashes before quotes, as pyodide-interaktiv does. Tests: `tests/dot-form-render.test.cjs`.
+
 - **py-exercise asks for ctm-libs interface level 4** (nothing changes with a current CTM Assessment). Every exercise adds its code to the page's list of Python packages (`ctm.python`, level 4) and uses the saved-answer interface (`ctm.ui.exercise`, level 3), so `py-exercise.lua` now passes `{api = 4}` to the bootstrap. With an older ctm-libs the render stops with "py-exercise needs a newer ctm-libs than ... Update CTM Assessment: ..." instead of building the page without the package list; an older ctm-libs without the list is no longer accepted. Test: `tests/render.test.cjs`.
 
 - **A forbidden statement is also forbidden in its other spellings.** With `forbidden-keywords`, `for` now also blocks `async for`, `with` also `async with`, `try` also `try ... except*`, and `yield` also `yield from`; before, a student could get round the rule with these forms. Comprehensions are still allowed when `for` is forbidden. Tests: `tests/test_normal_work.py`.
