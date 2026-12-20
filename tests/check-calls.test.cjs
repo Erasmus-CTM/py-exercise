@@ -51,6 +51,9 @@ test('calls that run are accepted, whatever their values hold', { skip }, () => 
     'def helper(check):\n    check(1)\nhelper(print)', 'for check in [print]:\n    check(1)', "with open('x') as check:\n    pass\ncheck(1)",
     'lambda check: check(1)', '[check(1) for check in [print]]', 'def helper():\n    def check(x):\n        pass\n    check(1)',
     'if True:\n    check = print\ncheck(1)', 'try:\n    pass\nexcept Exception as check:\n    check(1)',
+    'check, other = print, 1\ncheck(1)', '(check, other) = (print, 1)\ncheck(1)', '[check] = [print]\ncheck(1)',
+    'from helpers import square, check\ncheck(1)', 'import os, check\ncheck(1)', 'from helpers import (square,\n    check)\ncheck(1)',
+    'match x:\n    case check:\n        check(1)', 'def f(x):\n    match x:\n        case [1, check]:\n            check(1)',
   ];
   for (const [index, result] of probe(fine).entries()) assert.deepEqual(result.problems, [], fine[index]);
 });
@@ -114,7 +117,12 @@ test('whether code uses the name check for something of its own anywhere', { ski
     ['def f():\n    check = print', true], ['x = (check := 1)', true], ['def f():\n    global check', true], ['def f():\n    def check():\n        pass', true],
     ['def helper(x):\n    return check(x)', false], ['f(check=True)', false], ['lambda: check(1)', false], ['lambda x=check: x', false],
     ['for x in check(1):\n    pass', false], ['x = check == 2', false], ['class T(check):\n    pass', false], ['check(f(1), 2)', false],
-    ['s = "for check in x"  # as check', false]];
+    ['s = "for check in x"  # as check', false],
+    ['check, other = print, 1', true], ['(check, other) = (print, 1)', true], ['[check] = [print]', true], ['first, *check = xs', true],
+    ['import os, check', true], ['from helpers import square, check', true], ['from helpers import (square,\n    check)', true],
+    ['match x:\n    case check:\n        pass', true], ['x = [check, 1]\ny = 2', false], ['print(check)\nx = 1', false], ['print(check); x = 1', false],
+    ['assert f(check) == 1', false], ['f(check, x=1)', false], ['if f(check) == 1: x = 2', false], ['x = (check,\n     1)\ny = 2', false],
+    ['check, \\\n    other = print, 1', true], ['x = check \\\n    + 1', false]];
   const results = probe(cases.map(([text]) => text));
   for (const [index, [text, expected]] of cases.entries()) assert.equal(results[index].binds, expected, text);
 });

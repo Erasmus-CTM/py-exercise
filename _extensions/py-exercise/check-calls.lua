@@ -138,19 +138,47 @@ function M.defines(code)
   return false
 end
 
+-- Whether token t starts a new line of code (a line break before it that a backslash does not continue).
+local function newLine(code, before, t)
+  local gap = code:sub(before.pos + #before.text, t.pos - 1)
+  return gap:find("\n", 1, true) ~= nil and not gap:match("^[ \t]*\\")
+end
+
+-- Whether an = at the top level follows token k in its statement, before a : or ; (check, other = ... or [check] = ...).
+local function assignedLater(code, list, k, depth)
+  for j = k + 1, #list do
+    local t = list[j]
+    if depth == 0 and (t.text == ":" or t.text == ";" or newLine(code, list[j - 1], t)) then return false end
+    if OPEN[t.text] then
+      depth = depth + 1
+    elseif CLOSE[t.text] then
+      depth = depth - 1
+    elseif depth == 0 and t.text == "=" then
+      return true
+    end
+  end
+  return false
+end
+
 local ASSIGN = {["="] = true, [":="] = true, ["+="] = true, ["-="] = true, ["*="] = true, ["/="] = true, ["//="] = true,
   ["%="] = true, ["**="] = true, ["@="] = true, ["&="] = true, ["|="] = true, ["^="] = true, [">>="] = true, ["<<="] = true}
 local PARAMETER = {["("] = true, [","] = true, ["*"] = true, ["**"] = true, ["lambda"] = true}
 
 -- Whether code uses the name check for something of its own anywhere, also inside a function or a loop: what defines
 -- finds, def or class check, a parameter named check (of a def or a lambda), check as the variable of a for loop or
--- a comprehension, `as check` (with, except, import), global check, or check = ... (also :=, += and the like).
+-- a comprehension, `as check` (with, except, import), global check, check = ... (also :=, += and the like), check
+-- among several names that are given values (check, other = ... or [check] = ...), any name of an import statement
+-- (import os, check) and any name of a case pattern.
 function M.binds(code)
   if M.defines(code) then return true end
-  local list = tokens(code or "")
-  local depth, opened, loop, lambda = 0, {}, nil, nil
+  code = code or ""
+  local list = tokens(code)
+  local depth, opened, loop, lambda, statement = 0, {}, nil, nil, nil
   for k, t in ipairs(list) do
     local before, after = list[k - 1], list[k + 1]
+    if depth == 0 and (not before or before.text == ";" or newLine(code, before, t)) then
+      statement = t.text  -- the first word of the statement the token belongs to
+    end
     if t.text == "for" then
       loop = depth  -- its variables follow, until in
     elseif t.text == "in" and loop == depth then
@@ -169,7 +197,9 @@ function M.binds(code)
     elseif t.kind == "name" and t.text == "check" then
       local word = before and before.text
       if word == "def" or word == "class" or word == "as" or word == "import" or word == "global" or word == "nonlocal"
+          or statement == "import" or statement == "from" or statement == "case"
           or (loop and depth >= loop) or (after and ASSIGN[after.text] and (depth == 0 or after.text == ":="))
+          or (after and (after.text == "," or CLOSE[after.text]) and assignedLater(code, list, k, depth))
           or (PARAMETER[word] and (opened[depth] or lambda == depth)) then
         return true
       end

@@ -360,8 +360,8 @@ Python on the machine that renders. A call whose values are given with `*` or
 `**`, or with a `lambda` among them, is not read here; the page reports it if it
 cannot run. Nor are tests that use the name `check` for something of their own,
 such as a parameter (`def helper(check): ...`), a loop variable
-(`for check in ...`) or `with ... as check`: a `check(...)` call there may be
-theirs.
+(`for check in ...`), `with ... as check` or an import (`import os, check`): a
+`check(...)` call there may be theirs.
 
 ### Unusual tests: a plain `assert`
 
