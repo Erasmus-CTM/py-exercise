@@ -307,6 +307,14 @@ as complex numbers too (`2+0j`): a real expected value needs a real result.
 To compare the numbers of a pandas result by these rules, check
 `result.tolist()` or `result.to_numpy()` against a list.
 
+An exact SymPy number, such as `sqrt(2)`, `pi` or `1 + I`, counts as the
+number it stands for when the expected value is a number: `sqrt(2)` passes
+`check(root(), 1.41421356237)`, and a failed test shows it as a number. An
+integral, derivative, limit, sum or product that is not worked out (`Integral(...)`,
+`Subs(Derivative(...), ...)`) does not count as a number. To ask for the
+exact value, write the expected value with SymPy: `check(root(), sympy.sqrt(2))`
+compares with `==`, so a result of `1.41421356237` does not pass.
+
 ### What the student sees
 
 A failed test with a hint shows the hint. Without a hint, the student sees a

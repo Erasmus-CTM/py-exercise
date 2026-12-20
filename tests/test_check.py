@@ -32,6 +32,11 @@ try:
 except ImportError:  # the pandas cases are skipped
     pd = None
 needs_pandas = unittest.skipUnless(pd is not None, 'needs pandas')
+try:
+    import sympy as sp
+except ImportError:  # the SymPy cases are skipped
+    sp = None
+needs_sympy = unittest.skipUnless(sp is not None, 'needs sympy')
 
 # The learner's code in every case: f returns what it is given; none returns nothing.
 CODE = 'def f(x):\n    return x\n\ndef none(*args):\n    pass\n'
@@ -278,6 +283,28 @@ class ComparisonRules(unittest.TestCase):
         result = run('import decimal\ncheck(decimal.Decimal("0.5"), decimal.Decimal("0.5"))\ncheck(f(range(3)), range(3))')
         self.assertEqual([test['passed'] for test in result['tests']], [True, True, True])
 
+    @needs_sympy
+    def test_an_exact_sympy_number_counts_by_its_value_against_a_number(self):
+        x = sp.Symbol('x')
+        self.assertTrue(passes(sp.sqrt(2), 1.41421356237))
+        self.assertTrue(passes(sp.pi, 3.14159265359))
+        self.assertTrue(passes([sp.sqrt(2), sp.Rational(1, 2) + sp.pi], [1.41421356237, 3.64159265359]))
+        self.assertTrue(passes({'r': sp.sqrt(2)}, {'r': 1.41421356237}))
+        self.assertTrue(passes(1 + sp.I, 1 + 1j))
+        self.assertTrue(passes(sp.sqrt(-4), 2j))
+        self.assertTrue(passes(sp.oo, float('inf')))
+        self.assertTrue(passes(sp.Rational(1, 3), 1 / 3), 'as before')
+        self.assertFalse(passes(sp.sqrt(2), 1.4142))
+        self.assertFalse(passes(sp.I, 0.0), 'a real expected value needs a real result')
+        self.assertFalse(passes(sp.sqrt(2), True))
+        self.assertFalse(passes(sp.sqrt(2), 'sqrt(2)'))
+        self.assertFalse(passes(sp.exp(1000), float('inf')), 'too large for a float, but not infinite')
+        self.assertFalse(passes(sp.Integral(x, (x, 0, 1)), 0.5), 'an integral that is not worked out')
+        self.assertFalse(passes(sp.Derivative(x ** 2, x).subs(x, 1), 2.0), 'a derivative that is not worked out')
+        self.assertFalse(passes(x, 1.0))
+        self.assertFalse(passes(2 ** 0.5, sp.sqrt(2)), 'an expected SymPy value asks for that SymPy value')
+        self.assertTrue(passes(sp.sqrt(8) / 2, sp.sqrt(2)))
+
     @needs_pandas
     def test_a_pandas_series_or_dataframe_passes_when_equals_says_so(self):
         self.assertTrue(passes(pd.Series([1, 2]), pd.Series([1, 2])))
@@ -315,6 +342,13 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(none(2), 4)'), '`none(2)` gave nothing. Is a `return` missing?')
         self.assertEqual(message('check(none(2), [4])'), '`none(2)` gave nothing. Is a `return` missing?')
         self.assertEqual(message('check(f([None]), [4])'), '`f([None])` should give [4], but gave [None].', 'only the whole result')
+
+    @needs_sympy
+    def test_an_exact_sympy_number_against_a_number_is_shown_as_a_number(self):
+        code = CODE + 'import sympy\n'
+        self.assertEqual(message('check(f(sympy.sqrt(2)), 1.5)', code), '`f(sympy.sqrt(2))` should give 1.5, but gave 1.41421.')
+        self.assertEqual(message('check(f(sympy.sqrt(2)), 1.4142135)', code), '`f(sympy.sqrt(2))` should give 1.4142135, but gave 1.4142136.')
+        self.assertEqual(message('check(f(2 ** 0.5), sympy.sqrt(2))', code), '`f(2 ** 0.5)` should give sqrt(2), but gave 1.41421.')
 
     def test_a_size_that_differs_has_its_own_message(self):
         self.assertEqual(message('check(f([0, 1, 2, 3, 4]), [0, 1, 1])'), '`f([0, 1, 2, 3, 4])` should give a result of size 3, but its size is 5.')
