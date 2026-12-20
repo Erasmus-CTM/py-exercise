@@ -20,12 +20,20 @@ def price_with_tax(price, rate):
     return price  # TODO: include tax
 
 ## TESTS ##
-assert price_with_tax(100, 0.25) == 125, "100 plus 25% tax should be 125"
-assert price_with_tax(80, 0) == 80, "A zero rate should leave the price unchanged"
+check(price_with_tax(100, 0.25), 125)
+check(price_with_tax(80, 0), 80, "A zero rate leaves the price unchanged.")
 ```
 ````
 
-Code above `## TESTS ##` appears in the editor. The assertions below it check student work. The `task` line tells feedback what the assignment is; keep it consistent with the visible instructions. Include both ordinary cases and cases students might overlook.
+Code above `## TESTS ##` appears in the editor. Each `check(...)` line below it is one test of the student's work: what
+the code gives, the value it should give and, if you like, a hint. Without a hint, a failed test tells the student
+what was expected and what the code gave: here "`price_with_tax(100, 0.25)` should give 125, but gave 100." Numbers
+may differ by rounding errors (decimals such as `0.1 + 0.2` still pass), and lists, tuples and NumPy arrays are
+compared item by item. The `task` line tells feedback what the assignment is; keep it consistent with the visible
+instructions. Include both ordinary cases and cases students might overlook.
+
+For a test that `check` cannot express, such as checking what the code prints, an ordinary `assert` with a message
+works too. The [reference](reference.md#writing-tests) lists the rules of `check` and shows an example.
 
 ## Try it as a student
 

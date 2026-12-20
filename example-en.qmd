@@ -44,9 +44,9 @@ see what works and what still needs attention.
 def add(a, b):
     pass
 ## TESTS ##
-assert add(1, 2)  == 3,  "add(1, 2) should return 3"
-assert add(0, 0)  == 0,  "add(0, 0) should return 0"
-assert add(-1, 1) == 0,  "add(-1, 1) should return 0"
+check(add(1, 2), 3)
+check(add(0, 0), 0)
+check(add(-1, 1), 0)
 ```
 
 ---
@@ -65,9 +65,9 @@ It is not displayed on the page, so state the purpose in the page text as well.
 def square(n):
     pass
 ## TESTS ##
-assert square(3)  == 9,  "square(3) should return 9"
-assert square(0)  == 0,  "square(0) should return 0"
-assert square(-4) == 16, "square(-4) should return 16"
+check(square(3), 9)
+check(square(0), 0)
+check(square(-4), 16, "The square of a negative number is positive.")
 ```
 
 ---
@@ -86,8 +86,8 @@ and also **returns** that string.
 def greet(name):
     pass
 ## TESTS ##
-assert greet("World") == "Hello, World!", "greet('World') should return 'Hello, World!'"
-assert greet("Alice") == "Hello, Alice!", "greet('Alice') should return 'Hello, Alice!'"
+check(greet("World"), "Hello, World!")
+check(greet("Alice"), "Hello, Alice!")
 with __import__("contextlib").redirect_stdout(__import__("io").StringIO()) as output:
     returned = greet("Mia")
     assert returned == "Hello, Mia!", "Return the greeting"
@@ -111,9 +111,9 @@ with radius `r`. Use `3.14159` instead of `math.pi`.
 def circle_area(r):
     pass
 ## TESTS ##
-assert abs(circle_area(1) - 3.14159) < 0.001, "circle_area(1) should be ≈ π"
-assert abs(circle_area(2) - 4 * 3.14159) < 0.001, "circle_area(2) should be ≈ 4π"
-assert circle_area(0) == 0, "circle_area(0) should be 0"
+check(circle_area(1), 3.14159, "The area is π·r²; use 3.14159 for π.", tol=1e-4)
+check(circle_area(2), 4 * 3.14159, tol=1e-4)
+check(circle_area(0), 0)
 ```
 
 ---
@@ -133,9 +133,9 @@ in a list. The built-in `sum()` is **not allowed**. An empty list returns `0`.
 def my_sum(lst):
     pass
 ## TESTS ##
-assert my_sum([1, 2, 3]) == 6, "my_sum([1, 2, 3]) should return 6"
-assert my_sum([])        == 0, "my_sum([]) should return 0"
-assert my_sum([-1, 1])   == 0, "my_sum([-1, 1]) should return 0"
+check(my_sum([1, 2, 3]), 6)
+check(my_sum([]), 0, "Start the total at 0.")
+check(my_sum([-1, 1]), 0)
 ```
 
 ---
@@ -151,9 +151,9 @@ function must call itself.
 def factorial(n):
     pass
 ## TESTS ##
-assert factorial(0) == 1,   "factorial(0) should return 1"
-assert factorial(1) == 1,   "factorial(1) should return 1"
-assert factorial(5) == 120, "factorial(5) should return 120"
+check(factorial(0), 1, "The factorial of 0 is 1.")
+check(factorial(1), 1)
+check(factorial(5), 120)
 try:
     _original, _calls = factorial, []
     def factorial(*args, **kwargs):
@@ -184,11 +184,11 @@ counts as a palindrome.
 def is_palindrome(s):
     pass
 ## TESTS ##
-assert is_palindrome("racecar") == True,  "racecar is a palindrome"
-assert is_palindrome("hello")   == False, "hello is not a palindrome"
-assert is_palindrome("Madam")   == True,  "Madam is a palindrome (case-insensitive)"
-assert is_palindrome("")        == True,  "empty string is a palindrome"
-assert is_palindrome("abca")    == False, "abca is not a palindrome"
+check(is_palindrome("racecar"), True)
+check(is_palindrome("hello"), False)
+check(is_palindrome("Madam"), True)
+check(is_palindrome(""), True)
+check(is_palindrome("abca"), False)
 ```
 
 ---

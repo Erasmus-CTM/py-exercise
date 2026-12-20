@@ -1,9 +1,17 @@
 """The published task must test both its stated output and return value."""
+import contextlib
+import importlib.util
+import io
 from pathlib import Path
 import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+# The tests are graded as on the page: by the browser's Python (MODULE_PY), which gives them check().
+_spec = importlib.util.spec_from_file_location('render_checks', ROOT / '_extensions/py-exercise/render_checks.py')
+render_checks = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(render_checks)
+MODULE = render_checks.browser_module()
 
 
 class GreetingExampleTests(unittest.TestCase):
@@ -19,13 +27,10 @@ class GreetingExampleTests(unittest.TestCase):
         ]
         for name, body, expected in implementations:
             with self.subTest(name=name):
-                namespace = {}
-                exec('def greet(name):\n    ' + body, namespace)
-                try:
-                    exec(checks, namespace)
-                    passed = True
-                except AssertionError:
-                    passed = False
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = MODULE.run('def greet(name):\n    ' + body, checks, render_checks.MESSAGES)
+                self.assertIsNone(result['student_error'])
+                passed = bool(result['tests']) and all(test['passed'] for test in result['tests'])
                 self.assertEqual(passed, expected)
 
 

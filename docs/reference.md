@@ -25,14 +25,15 @@ def add(a, b):
     pass
 
 ## TESTS ##
-assert add(1, 2) == 3,   "add(1, 2) should return 3"
-assert add(0, 0) == 0,   "add(0, 0) should return 0"
-assert add(-1, 1) == 0,  "add(-1, 1) should return 0"
+check(add(1, 2), 3)
+check(add(0, 0), 0)
+check(add(-1, 1), 0, "A negative number and a positive number can add up to 0.")
 ```
 ````
 
 Everything **above** `## TESTS ##` is shown to the student.
-Everything **below** is hidden and checked automatically after running the code.
+Everything **below** is hidden and checked automatically after running the code:
+each `check(result, expected value, hint)` line is one test ([Writing tests](#writing-tests)).
 
 Give every option in a `#|` line at the top of the block. Anything else on the opening line
 (an `#id`, other classes, `key=value`) is ignored: it sets no option and gives the exercise no
@@ -49,7 +50,7 @@ anchor. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8; 
 | `caption` | String | — | Name stored with the exercise in the JSON download; it is not displayed on the page |
 | `forbidden-imports` | comma-separated | — | Forbidden `import` statements (top-level module name) |
 | `forbidden-keywords` | comma-separated | — | Forbidden function or method names such as `sum` or `sort` (`sort` forbids both `sort(x)` and `x.sort()`; write names without a leading dot), and the statements `for`, `while`, `with`, `lambda`, `class`, `global`, `nonlocal`, `try`, `raise`, `del`, `assert`, `yield` (`for` and `with` also forbid `async for` and `async with`, `try` also `try ... except*`, `yield` also `yield from`) |
-| `show-test-hints` | `true` / `false` | `true` | Show the assertion message on failure |
+| `show-test-hints` | `true` / `false` | `true` | Show the message of a failed test (its hint, or the sentence that says what was expected) |
 | `task` | text | — | the assignment that AI feedback is told to help with; needed when `feedback: true` (see [AI feedback](#shared-feedback-integration)) |
 | `learner-level` | text | — | who the students are, for AI feedback, e.g. `first-year course` |
 | `feedback-language` | language tag | the page language | language of the AI feedback |
@@ -80,7 +81,7 @@ py-exercise:
 |--------|----------|--------------|
 | `forbidden-imports` | `[]` | Forbidden imports for all exercises (a list, or comma-separated) |
 | `forbidden-keywords` | `[]` | Forbidden keywords for all exercises (a list, or comma-separated) |
-| `show-test-hints` | `true` | Show the assertion message on failed tests |
+| `show-test-hints` | `true` | Show the message of a failed test (its hint, or the sentence that says what was expected) |
 | `submission` | `false` | Enable submission mode |
 | `submission-key` | `"py-exercise"` | XOR key used to encode results |
 | `lang` | `ctm-assessment: lang`, then `lang`, then `"en"` | UI language (`"en"`, `"de"` or `"nb"`) |
@@ -126,9 +127,10 @@ Regional variants are shortened (`de-DE` → `de`); Norwegian `no` and Nynorsk
 unsupported language (e.g. `fr`) silently falls back to English and does
 **not** break rendering.
 
-Buttons, test results, the submission and download sections, and the rule-check
-messages (forbidden imports, etc.) are all translated – the latter are passed
-into the Python environment for that purpose.
+Buttons, test results, the submission and download sections, the rule-check
+messages (forbidden imports, etc.) and the sentence of a failed `check(...)`
+without a hint are all translated – the messages are passed into the Python
+environment for that purpose.
 
 ### Multilingual Projects
 
@@ -245,22 +247,116 @@ The download is always available, regardless of whether submission mode is
 enabled.
 
 
-## Test Output
+## Writing tests
 
 Each top-level statement below `## TESTS ##` is run and reported as one test,
-in the same namespace as the student's code. Put helper imports or set-up
-inside the assertion (or inside one `with`/`try` block) so that they are not
-counted as passed tests. After running, each test shows:
+in the same namespace as the student's code, after the student's code has run.
+Write a test case with `check`:
+
+```python
+check(value, expected, hint=None, *, tol=1e-8)
+```
+
+````markdown
+## TESTS ##
+check(hertz(0.005), 200, "How many periods fit into one second?")
+check(hertz(0.5), 2)
+check(step([0, 1, 2]), [0, 1, 1], "Use >= in the comparison.")
+check(poles(1, 2), [-1+1j, -1-1j])
+check(grid(2), [[0, 0], [0, 1]], tol=1e-6)
+assert replace("a") == "b", "An unusual test: a plain assert still works"
+````
+
+`check` comes with py-exercise: the tests use it without an import, and it is
+never counted as a test itself. It is given to the tests after the student's
+code has run, so a student who writes a function named `check` cannot change
+the grading, and `check` does not exist while the student's code runs. A `check` in a loop
+belongs to the one test that the loop is: `for n in range(5): check(double(n), 2 * n)`
+is one test, which fails at the first wrong case. `check` returns `True` when the
+case passes, so it also works inside `assert` or `all(...)`.
+
+### What counts as the same
+
+The expected value decides:
+
+| Expected value | The test passes when |
+|---|---|
+| `True` or `False` | the result is `True` or `False` (also NumPy's) and the same; `1` is not `True` |
+| a real number (`int`, `float`, also NumPy's) | the result is a real number, not `True` or `False`, within the tolerance; `nan` matches `nan`, `inf` and `-inf` only themselves |
+| a complex number | the result is a number, not `True` or `False`, within the tolerance |
+| a list, tuple or NumPy array | the result is a list, tuple or NumPy array (not a text) of the same shape, and each item passes by these rules; a list and a tuple with the same items are the same |
+| a dictionary | the result is a dictionary with the same keys, and each value passes by these rules |
+| a text (`str`) | the result is the same text |
+| `None` | the result is `None` |
+| anything else | `result == expected` |
+
+The tolerance `tol` is `1e-8` unless you give one. It is relative to the size
+of the expected value when that is larger than 1 and absolute otherwise:
+`check(area(2), 12.566, tol=1e-3)` accepts a result within 0.1 % of 12.566,
+and `check(error(), 0, tol=1e-3)` a result within 0.001 of 0. `tol=0` asks for
+the exact value. If a result can be a complex number, write the expected values
+as complex numbers too (`2+0j`): a real expected value needs a real result.
+
+### What the student sees
+
+A failed test with a hint shows the hint. Without a hint, the student sees a
+sentence in the page's language (the texts are in CTM Assessment's message
+catalogue, ctm-libs' `locales/py-exercise.js`):
+
+- "`hertz(0.5)` should give 2, but gave 0.5." The call is the first value of
+  `check` as you wrote it. Numbers are shown with up to six significant digits
+  (more when two values would otherwise look the same), texts in quotes, and a
+  long list is cut with "…". When the difference comes after the cut, the
+  sentence names the first item that differs:
+  "`signal(100)[57]` should give 0.25, but gave 0."
+- "`hertz(0.5)` gave nothing. Is a `return` missing?" when the result is `None`
+  and something else is expected.
+- "`grid(2)` should give a result of size 2×2, but its size is 2×3." when the
+  result and the expected value are both lists or arrays and their sizes differ.
+
+A hint that only repeats the call and the expected value is not needed: the
+sentence says the same. With `show-test-hints: false`, students see neither the
+hint nor the sentence, only whether each test failed. After running, each test
+shows:
 
 - ✓ **Test n** – test succeeded
-- ✗ **Test n** – with the assertion message (if `show-test-hints: true`)
+- ✗ **Test n** – with its message (if `show-test-hints: true`)
 
-The assertion message is the text after the comma in `assert ..., "message"`.
-A test without a message shows "Assertion failed"; a test that raises another
-error shows that error. If `show-test-hints: false` is set, students only see
-whether a test failed, without a hint as to why. Output printed by the
-student's code is shown above the results; output printed while the tests run
-is not shown, so capture it in the test if it should be checked.
+Output printed by the student's code is shown above the results; output printed
+while the tests run is not shown, so capture it in the test if it should be
+checked.
+
+### Mistakes in `check(...)` stop the render
+
+When the page is built, a `check(...)` that cannot run stops the render with a
+message that names the exercise and the call: fewer than two values, a keyword
+other than `hint=` and `tol=`, more than three values, or a number as the third
+value (the place of the hint; write a tolerance as `tol=0.001`). This needs no
+Python on the machine that renders. A call whose values are given with `*` or
+`**`, or with a `lambda` among them, is not read here; the page reports it if it
+cannot run.
+
+### Unusual tests: a plain `assert`
+
+An `assert` statement is a test as well. Use it for what `check` cannot
+express, for example what the code prints:
+
+```python
+with __import__("contextlib").redirect_stdout(__import__("io").StringIO()) as output:
+    returned = greet("Mia")
+    assert returned == "Hello, Mia!", "Return the greeting"
+    assert output.getvalue() == "Hello, Mia!\n", "Print exactly one greeting line"
+```
+
+The message is the text after the comma in `assert ..., "message"`. A test
+without a message shows "Assertion failed"; a test that raises another error
+shows that error. Put helper imports or set-up inside the test (or inside one
+`with`/`try` block, as above) so that they are not counted as passed tests.
+
+When the students are asked to write a function named `check` themselves (the
+starter code defines `check` at the top level), the tests call the student's
+function, as before, and py-exercise's `check` is not available in that
+exercise.
 
 ## Checked model answers (optional)
 
@@ -274,8 +370,8 @@ the tests tell them apart. After `## TESTS ##`, add `## RIGHT ##` (one correct a
 def add(a, b):
     pass
 ## TESTS ##
-assert add(1, 2) == 3
-assert add(0, 0) == 0
+check(add(1, 2), 3)
+check(add(0, 0), 0)
 ## RIGHT ##
 def add(a, b):
     return a + b
@@ -289,8 +385,9 @@ def add(a, b):
 ````
 
 When the page is rendered, each answer is run with the same checks the browser runs (the rules
-`forbidden-imports` and `forbidden-keywords`, then the tests), in Python on the machine that
-renders. The render stops with a message naming the exercise if
+`forbidden-imports` and `forbidden-keywords`, then the tests, with the same `check`), in Python on
+the machine that renders. The render stops with a message naming the exercise and the failing
+tests (a `check` without a hint is named with its English sentence) if
 
 - the model answer is blocked by a rule, stops with an error, or fails a test, or
 - a typical mistake passes all tests.
@@ -347,10 +444,10 @@ def fib(n):
     pass
 
 ## TESTS ##
-assert fib(0) == 0,  "fib(0) should return 0"
-assert fib(1) == 1,  "fib(1) should return 1"
-assert fib(6) == 8,  "fib(6) should return 8"
-assert fib(10) == 55, "fib(10) should return 55"
+check(fib(0), 0)
+check(fib(1), 1)
+check(fib(6), 8, "fib(6) = fib(5) + fib(4) = 5 + 3")
+check(fib(10), 55)
 ```
 ````
 

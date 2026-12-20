@@ -39,10 +39,10 @@ def total(values):
     return result
 
 ## TESTS ##
-assert total([4, 7, 2]) == 13, "Add all three values"
-assert total([-2, 5]) == 3, "Include negative values"
-assert total([8]) == 8
-assert total([]) == 0
+check(total([4, 7, 2]), 13, "Add all three values.")
+check(total([-2, 5]), 3, "Include negative values.")
+check(total([8]), 8)
+check(total([]), 0)
 ```
 
 #### B — Explain the correction
@@ -62,10 +62,10 @@ def total(values):
     return result
 
 ## TESTS ##
-assert total([4, 7, 2]) == 13, "Add all three values"
-assert total([-2, 5]) == 3, "Include negative values"
-assert total([8]) == 8
-assert total([]) == 0
+check(total([4, 7, 2]), 13, "Add all three values.")
+check(total([-2, 5]), 3, "Include negative values.")
+check(total([8]), 8)
+check(total([]), 0)
 ```
 
 ### Review: correctness versus readability
@@ -94,10 +94,10 @@ def total_nonnegative(values):
     return s  # TODO: review behavior and clarity
 
 ## TESTS ##
-assert total_nonnegative([4, -7, 2]) == 6
-assert total_nonnegative([-3, -1]) == 0
-assert total_nonnegative([0, 5]) == 5
-assert total_nonnegative([]) == 0
+check(total_nonnegative([4, -7, 2]), 6)
+check(total_nonnegative([-3, -1]), 0)
+check(total_nonnegative([0, 5]), 5)
+check(total_nonnegative([]), 0)
 ```
 
 #### B — How could it be easier to read?
@@ -117,8 +117,8 @@ def total_nonnegative(values):
     return s  # TODO: review behavior and clarity
 
 ## TESTS ##
-assert total_nonnegative([4, -7, 2]) == 6
-assert total_nonnegative([-3, -1]) == 0
-assert total_nonnegative([0, 5]) == 5
-assert total_nonnegative([]) == 0
+check(total_nonnegative([4, -7, 2]), 6)
+check(total_nonnegative([-3, -1]), 0)
+check(total_nonnegative([0, 5]), 5)
+check(total_nonnegative([]), 0)
 ```
