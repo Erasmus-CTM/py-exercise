@@ -10,6 +10,8 @@
 /_extensions/*/ai-feedback/
 /_ctm-libs-source/
 /_feedback-source/
+# CI's sparse checkout of the umbrella's tools/ci (review-dependencies.py).
+/_ci/
 __pycache__/
 node_modules/
 .browser-cache/
