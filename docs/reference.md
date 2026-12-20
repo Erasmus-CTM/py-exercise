@@ -310,9 +310,12 @@ sentence in the page's language (the texts are in CTM Assessment's message
 catalogue, ctm-libs' `locales/py-exercise.js`):
 
 - "`hertz(0.5)` should give 2, but gave 0.5." The call is the first value of
-  `check` as you wrote it. Numbers are shown with up to six significant digits
-  (more when two values would otherwise look the same), texts in quotes, and a
-  long list is cut with "…". When the difference comes after the cut, the
+  `check` as you wrote it (on one line, without comments). Numbers are shown
+  with up to six significant digits and whole numbers in full (up to 15
+  digits), texts in quotes, and a long list is cut with "…". When two numbers
+  would read the same, they get the digits that tell them apart:
+  "`interest(100000, 0.05, 5.6)` should give 131420, but gave 131419.6."
+  When the item where two lists differ is cut off, or reads the same, the
   sentence names the first item that differs:
   "`signal(100)[57]` should give 0.25, but gave 0."
 - "`hertz(0.5)` gave nothing. Is a `return` missing?" when the result is `None`

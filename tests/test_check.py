@@ -336,6 +336,8 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(f(numpy.bool_(True)), 1)', code), '`f(numpy.bool_(True))` should give 1, but gave True.')
         self.assertTrue(message('check(f(numpy.arange(200.0)), numpy.arange(1.0, 201.0))', code)
                         .startswith('`f(numpy.arange(200.0))` should give [1.0, 2.0, 3.0, 4.0, 5.0'))
+        self.assertEqual(message('check(f(numpy.where(numpy.arange(-20, 20) > 0, 1.0, 0.0)), [0] * 20 + [1] * 20)', code),
+                         '`f(numpy.where(numpy.arange(-20, 20) > 0, 1.0, 0.0))[20]` should give 1, but gave 0.0.')
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', PendingDeprecationWarning)
             self.assertEqual(message('check(f(numpy.matrix([[1, 2]])), [[1, 3]])', code),
@@ -356,9 +358,30 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(f(3.14159265), 2.71828182)'), '`f(3.14159265)` should give 2.71828, but gave 3.14159.')
         self.assertEqual(message('check(f(1.0000001), 1.0000002)'), '`f(1.0000001)` should give 1.0000002, but gave 1.0000001.')
         self.assertEqual(message('check(f(1234567.0), 2)'), '`f(1234567.0)` should give 2, but gave 1.23457e+06.')
+        self.assertEqual(message('check(f(0.1 + 0.2), 0.3, tol=0)'), '`f(0.1 + 0.2)` should give 0.3, but gave 0.30000000000000004.')
+
+    def test_an_integer_and_a_float_that_read_the_same_get_the_digits_that_tell_them_apart(self):
+        self.assertEqual(message('check(f(131419.57996), 131420)'), '`f(131419.57996)` should give 131420, but gave 131419.6.',
+                         'a result that was not rounded does not read as 131420.0')
+        self.assertEqual(message('check(f(2), 2.0000001)'), '`f(2)` should give 2.0000001, but gave 2.')
+        self.assertEqual(message('check(f(2.0), 2.00000001, tol=0)'), '`f(2.0)` should give 2.00000001, but gave 2.0.')
+        self.assertEqual(message('check(f(1000000.4), 1000000)'), '`f(1000000.4)` should give 1000000, but gave 1000000.4.')
+        self.assertEqual(message('check(f(2.0000001), 2+0j, tol=0)'), '`f(2.0000001)` should give (2+0j), but gave 2.0000001.')
+        self.assertEqual(message('check(f(131420.0), 131421)'), '`f(131420.0)` should give 131421, but gave 131420.0.', 'a whole float keeps its .0')
+        self.assertEqual(message('check(f([1, 131419.57996]), [1, 131420])'), '`f([1, 131419.57996])[1]` should give 131420, but gave 131419.6.')
+
+    def test_long_integers_are_shortened_unless_only_their_last_digits_differ(self):
+        self.assertEqual(message('check(f(10 ** 100), 1)'), '`f(10 ** 100)` should give 1, but gave 1e+100.')
+        self.assertEqual(message('check(f(-123456789012345678), 1)'), '`f(-123456789012345678)` should give 1, but gave -1.23457e+17.')
+        self.assertEqual(message('check(f(10 ** 400), 1)'), '`f(10 ** 400)` should give 1, but gave 1e+400.')
+        self.assertEqual(message('check(f(123456789012345), 1)'), '`f(123456789012345)` should give 1, but gave 123456789012345.')
+        self.assertEqual(message('check(f(10 ** 20 + 1), 10 ** 20, tol=0)'),
+                         '`f(10 ** 20 + 1)` should give 100000000000000000000, but gave 100000000000000000001.')
 
     def test_a_difference_after_the_cut_names_the_first_item_that_differs(self):
         self.assertEqual(message('check(f(list(range(100))), list(range(99)) + [100])'), '`f(list(range(100)))[99]` should give 100, but gave 99.')
+        self.assertEqual(message('check(f([0.0] * 21 + [1.0] * 19), [0] * 20 + [1] * 20)'), '`f([0.0] * 21 + [1.0] * 19)[20]` should give 1, but gave 0.0.',
+                         'shown in the expected list, but after the cut in the longer floats')
         self.assertEqual(message('check(f(1) * [0] * 50 + [f(1)], [0] * 50 + [2])'), '`(f(1) * [0] * 50 + [f(1)])[50]` should give 2, but gave 1.')
         self.assertEqual(message('check(f({"k": [0] * 40 + [1]}), {"k": [0] * 40 + [2]})'), '`f({"k": [0] * 40 + [1]})[\'k\'][40]` should give 2, but gave 1.')
 
@@ -368,6 +391,10 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('for k in [1]:\n    check(f(k), 0)'), '`f(k)` should give 0, but gave 1.')
         self.assertEqual(message('check(value=f(5), expected=6)'), '`f(5)` should give 6, but gave 5.')
         self.assertEqual(message('assert all(check(f(k), k + 1) for k in [1])'), '`f(k)` should give 2, but gave 1.')
+        self.assertEqual(message('check(none(1,  # the first\n           2), 3)'), '`none(1, 2)` gave nothing. Is a `return` missing?', 'without the comment')
+        self.assertEqual(message('check(f(\n    "a # b"), 1)'), "`f(\"a # b\")` should give 1, but gave 'a # b'.")
+        self.assertEqual(message('check(f(\"\"\"a\n  b\"\"\"), 1)'), "`f(\"\"\"a\n  b\"\"\")` should give 1, but gave 'a\\n  b'.",
+                         'a text in quotes stays as it is written')
 
     def test_the_sentences_come_from_the_page_language(self):
         nb = dict(MESSAGES, check_value='`{call}` skulle gi {expected}, men ga {got}.', check_none='`{call}` ga ingenting. Mangler det en `return`?',
