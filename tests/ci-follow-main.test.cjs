@@ -2,7 +2,7 @@
 // ctm-checkers, a CTM-Review-Refs trailer selects other commits, and each run logs the commits it resolved.
 // The script that reads the trailer is the one copy in the umbrella (ctm-assessment tools/ci, at its main), as in
 // ctm-libs and math-exercise; py-exercise keeps no copy of its own.
-// The reviewed ctm-libs input of assets-guards.yml (ASSETS_LIB_REF) is a separate, deliberate pin.
+// The ctm-libs input of assets-guards.yml (ASSETS_LIB_REF) is a separate, deliberate pin.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

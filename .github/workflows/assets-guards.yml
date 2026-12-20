@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 env:
-  # Source-reviewed combined store/assets input; final integration gates remain separate.
+  # The fixed ctm-libs commit the asset guards run against (ctm-libs main on 20 December 2026, 0.10.0,
+  # interface level 4). It is moved deliberately; the other workflows follow ctm-libs main.
   ASSETS_LIB_REF: e55afa2667bb12df2bcb925b1503d944e1c20a73
 
 jobs:

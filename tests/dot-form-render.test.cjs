@@ -126,8 +126,8 @@ function fenceAttributes(line) {
 
 for (const [open, shown] of [['{.py-exercise}', '```{.py-exercise}'], ['{py-exercise}', '```{py-exercise}'],
   ['{#t1 .py-exercise .extra key="v"}', '```{#t1 .py-exercise .extra key="v"}'],
-  // A value with a backslash, quotes and a backslash at its end, written as Pandoc reads it: a\b "q" C:\tmp\
-  ['{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\tmp\\\\"}', '```{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\tmp\\\\"}']]) {
+  // A value with a backslash, quotes and a backslash at its end, written as Pandoc reads it: a\b "q" C:\Kurs\
+  ['{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\Kurs\\\\"}', '```{#t1 .py-exercise key="a\\\\b \\"q\\" C:\\\\Kurs\\\\"}']]) {
   test(`the example source panel shows the opening the author wrote (${open})`, { skip }, () => {
     const panel = panelOpening(open);
     assert.equal(panel.cells, 1);
@@ -138,7 +138,7 @@ for (const [open, shown] of [['{.py-exercise}', '```{.py-exercise}'], ['{py-exer
 test('an attribute value with backslashes and quotes is shown so that it reads back the same', { skip }, () => {
   // `\alpha` (a TeX label) and a path that ends in a backslash, as an author might write them; the panel may escape more
   // than the author did, but Pandoc must read the shown line back to the same attributes, and the fence line must not break.
-  for (const [open, exercise] of [['{.py-exercise tex="\\alpha" path="C:\\tmp\\\\" say="\\"hi\\""}', true],
+  for (const [open, exercise] of [['{.py-exercise tex="\\alpha" path="C:\\Kurs\\\\" say="\\"hi\\""}', true],
     ['{.jsxgraph #board label="\\beta" dir="D:\\\\"}', false]]) {
     const panel = panelOpening(open, { exercise });
     assert.ok(panel.opening.startsWith(fence + '{') && panel.opening.endsWith('}'), panel.opening);
