@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A forbidden statement is also forbidden in its other spellings.** With `forbidden-keywords`, `for` now also blocks `async for`, `with` also `async with`, `try` also `try ... except*`, and `yield` also `yield from`; before, a student could get round the rule with these forms. Comprehensions are still allowed when `for` is forbidden. Tests: `tests/test_normal_work.py`.
+
 - **CI uses the one shared copy of the script that reads a review commit's dependency commits** (no behaviour change). `example.yml`, `publish-examples.yml` and `preload-browser.yml` take `tools/ci/review-dependencies.py` from the `main` of the ctm-assessment repository (a sparse checkout, as ctm-libs and math-exercise do) and log its commit with the other dependency commits. The copy in `.github/` is removed. `tests/ci-follow-main.test.cjs` fails if a copy comes back or a workflow runs one.
 
 - If a Python package fails to load, the exercise reports a loading problem. Check the same code again when the connection returns.

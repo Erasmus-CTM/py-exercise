@@ -48,7 +48,7 @@ anchor. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8; 
 | `label` | String | `py-exercise-N` | Unique ID of the exercise |
 | `caption` | String | — | Name stored with the exercise in the JSON download; it is not displayed on the page |
 | `forbidden-imports` | comma-separated | — | Forbidden `import` statements (top-level module name) |
-| `forbidden-keywords` | comma-separated | — | Forbidden function or method names such as `sum` or `sort` (`sort` forbids both `sort(x)` and `x.sort()`; write names without a leading dot), and the statements `for`, `while`, `with`, `lambda`, `class`, `global`, `nonlocal`, `try`, `raise`, `del`, `assert`, `yield` |
+| `forbidden-keywords` | comma-separated | — | Forbidden function or method names such as `sum` or `sort` (`sort` forbids both `sort(x)` and `x.sort()`; write names without a leading dot), and the statements `for`, `while`, `with`, `lambda`, `class`, `global`, `nonlocal`, `try`, `raise`, `del`, `assert`, `yield` (`for` and `with` also forbid `async for` and `async with`, `try` also `try ... except*`, `yield` also `yield from`) |
 | `show-test-hints` | `true` / `false` | `true` | Show the assertion message on failure |
 | `task` | text | — | the assignment that AI feedback is told to help with; needed when `feedback: true` (see [AI feedback](#shared-feedback-integration)) |
 | `learner-level` | text | — | who the students are, for AI feedback, e.g. `first-year course` |
@@ -181,7 +181,9 @@ Typical use cases:
 - Forbidding `math` → students practise a formula instead of using a library
 
 The check reads the student's code before it runs. It recognises direct calls
-(`sum(x)`, `x.sort()`) and the listed statements; other words, such as `if` or
+(`sum(x)`, `x.sort()`) and the listed statements, each with its other spellings:
+`for` also forbids `async for`, `with` also `async with`, `try` also
+`try ... except*`, and `yield` also `yield from`. Other words, such as `if` or
 `return`, are ignored. It is a teaching restriction, not a security boundary:
 indirect forms such as `f = sum`, `__import__("math")` or `exec(...)` are not
 detected. If an exercise requires a particular method (for example recursion),
