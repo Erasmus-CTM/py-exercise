@@ -11,6 +11,7 @@ import os
 import random
 import re
 import unittest
+import warnings
 from fractions import Fraction
 from pathlib import Path
 
@@ -26,6 +27,11 @@ try:
 except ImportError:  # the numpy cases are skipped
     np = None
 needs_numpy = unittest.skipUnless(np is not None, 'needs numpy')
+try:
+    import pandas as pd
+except ImportError:  # the pandas cases are skipped
+    pd = None
+needs_pandas = unittest.skipUnless(pd is not None, 'needs pandas')
 
 # The learner's code in every case: f returns what it is given; none returns nothing.
 CODE = 'def f(x):\n    return x\n\ndef none(*args):\n    pass\n'
@@ -211,6 +217,24 @@ class ComparisonRules(unittest.TestCase):
         self.assertTrue(passes(np.array([], dtype=float), []))
 
     @needs_numpy
+    def test_a_numpy_matrix_counts_as_its_array(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', PendingDeprecationWarning)  # NumPy advises arrays; students still meet matrices
+            self.assertTrue(passes(np.matrix([[1, 2]]), [[1, 2]]))
+            self.assertTrue(passes([[1, 2]], np.matrix([[1, 2]])))
+            self.assertTrue(passes(np.matrix([[1, 2], [3, 4]]), np.array([[1, 2], [3, 4]])))
+            self.assertFalse(passes(np.matrix([[1, 2]]), [[1, 3]]))
+            self.assertFalse(passes(np.matrix([[1, 2]]), [1, 2]), 'a matrix has rows')
+
+    @needs_numpy
+    def test_an_empty_list_is_not_an_array_of_empty_rows(self):
+        self.assertFalse(passes([], np.zeros((0, 3))))
+        self.assertFalse(passes(np.zeros((0, 3)), []))
+        self.assertFalse(passes([[]], np.zeros((1, 0, 2))))
+        self.assertTrue(passes(np.zeros((0, 3)), np.zeros((0, 3))))
+        self.assertTrue(passes([[], []], np.zeros((2, 0))))
+
+    @needs_numpy
     def test_arrays_compared_at_once_agree_with_item_by_item(self):
         rng = random.Random(7)
         kinds = [np.float64, np.int64, np.uint8, np.complex128, np.bool_]
@@ -253,6 +277,17 @@ class ComparisonRules(unittest.TestCase):
         self.assertTrue(passes(frozenset({1}), {1}))
         result = run('import decimal\ncheck(decimal.Decimal("0.5"), decimal.Decimal("0.5"))\ncheck(f(range(3)), range(3))')
         self.assertEqual([test['passed'] for test in result['tests']], [True, True, True])
+
+    @needs_pandas
+    def test_a_pandas_series_or_dataframe_passes_when_equals_says_so(self):
+        self.assertTrue(passes(pd.Series([1, 2]), pd.Series([1, 2])))
+        self.assertTrue(passes(pd.Series([1.0, np.nan]), pd.Series([1.0, np.nan])))
+        self.assertTrue(passes(pd.DataFrame({'a': [1], 'b': ['x']}), pd.DataFrame({'a': [1], 'b': ['x']})))
+        self.assertFalse(passes(pd.Series([1, 3]), pd.Series([1, 2])))
+        self.assertFalse(passes(pd.Series([1, 2], index=[1, 2]), pd.Series([1, 2])), 'the index too')
+        self.assertFalse(passes(pd.Series([1, 2]), pd.Series([1.0, 2.0])), 'no tolerance, and the same dtype')
+        self.assertFalse(passes(pd.Series([1, 2]), [1, 2]), 'a Series is not a list')
+        self.assertTrue(passes(pd.Series([1, 2]).tolist(), [1.0, 2.0]), 'tolist() for the number rules')
 
 
 class Messages(unittest.TestCase):
@@ -301,6 +336,12 @@ class Messages(unittest.TestCase):
         self.assertEqual(message('check(f(numpy.bool_(True)), 1)', code), '`f(numpy.bool_(True))` should give 1, but gave True.')
         self.assertTrue(message('check(f(numpy.arange(200.0)), numpy.arange(1.0, 201.0))', code)
                         .startswith('`f(numpy.arange(200.0))` should give [1.0, 2.0, 3.0, 4.0, 5.0'))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', PendingDeprecationWarning)
+            self.assertEqual(message('check(f(numpy.matrix([[1, 2]])), [[1, 3]])', code),
+                             '`f(numpy.matrix([[1, 2]]))` should give [[1, 3]], but gave [[1, 2]].')
+        self.assertEqual(message('check(f([]), numpy.zeros((0, 3)))', code),
+                         '`f([])` should give a result of size 0\u00d73, but its size is 0.')
 
     def test_long_values_are_cut(self):
         text = message('check(f(list(range(100))), list(range(1, 101)))')

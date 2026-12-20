@@ -284,11 +284,11 @@ The expected value decides:
 | `True` or `False` | the result is `True` or `False` (also NumPy's) and the same; `1` is not `True` |
 | a real number (`int`, `float`, also NumPy's) | the result is a real number, not `True` or `False`, within the tolerance; `nan` matches `nan`, `inf` and `-inf` only themselves |
 | a complex number | the result is a number, not `True` or `False`, within the tolerance |
-| a list, tuple or NumPy array | the result is a list, tuple or NumPy array (not a text) of the same shape, and each item passes by these rules; a list and a tuple with the same items are the same |
+| a list, tuple or NumPy array | the result is a list, tuple or NumPy array (not a text) of the same shape, and each item passes by these rules; a list and a tuple with the same items are the same, and a NumPy matrix counts as its array |
 | a dictionary | the result is a dictionary with the same keys, and each value passes by these rules |
 | a text (`str`) | the result is the same text |
 | `None` | the result is `None` |
-| anything else | `result == expected` |
+| anything else | `result == expected`; a pandas Series or DataFrame passes when `expected.equals(result)`: the same index, values and dtype, with no tolerance |
 
 The tolerance `tol` is `1e-8` unless you give one. It is relative to the size
 of the expected value when that is larger than 1 and absolute otherwise:
@@ -296,6 +296,8 @@ of the expected value when that is larger than 1 and absolute otherwise:
 and `check(error(), 0, tol=1e-3)` a result within 0.001 of 0. `tol=0` asks for
 the exact value. If a result can be a complex number, write the expected values
 as complex numbers too (`2+0j`): a real expected value needs a real result.
+To compare the numbers of a pandas result by these rules, check
+`result.tolist()` or `result.to_numpy()` against a list.
 
 ### What the student sees
 
