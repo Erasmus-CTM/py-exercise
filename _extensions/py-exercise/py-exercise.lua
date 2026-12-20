@@ -41,13 +41,13 @@ end
 --
 --   ```{.py-exercise}
 --   #| label: my-task
---   #| caption: Aufgabe 1 – Addition
+--   #| caption: Task 1 – Addition
 --   #| forbidden-imports: os, sys
 --   #| forbidden-keywords: sorted, for
 --   def add(a, b):
 --       pass
 --   ## TESTS ##
---   check(add(1, 2), 3, "Addiere beide Zahlen.")
+--   check(add(1, 2), 3, "Add both numbers.")
 --   check(add(0, 0), 0)
 --   assert add(2, 2) == 4, "A plain assert is a test too"
 --   ```
