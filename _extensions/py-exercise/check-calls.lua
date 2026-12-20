@@ -6,7 +6,9 @@
 -- so that py-exercise.lua stops the render instead. No Python is needed: the text is split into Python's tokens
 -- (names, numbers, strings, brackets; comments are skipped), and a call that cannot be read with certainty
 -- (with *values, **values or a lambda among its values) is left alone. defines(code) tells whether code defines
--- its own top-level check (a function the learner writes, or a helper of the tests).
+-- its own top-level check (a function the learner writes, or a helper of the tests); binds(code) also whether code
+-- uses the name check for something of its own anywhere (a parameter, a loop variable, `as check`), so that a
+-- check(...) call there may not be py-exercise's check.
 local M = {}
 
 local KEYWORDS = {value = true, expected = true, hint = true, tol = true}
@@ -92,11 +94,25 @@ local function tokens(text)
   return list
 end
 
--- The text of a call on one line (a call written over several lines: its lines joined), cut after 120 characters.
-local function oneLine(text)
-  text = text:gsub("%s*\n%s*", " "):gsub("([%(%[{]) ", "%1"):gsub(" ([%)%]}])", "%1")
-  if #text > 120 then text = text:sub(1, 119) .. "\u{2026}" end
-  return text
+-- The text of the call from token first to token last on one line, cut after 120 characters: a call written over
+-- several lines has its lines joined, and its comments are left out.
+local function callText(text, list, first, last)
+  local parts = {}
+  for k = first, last do
+    local t = list[k]
+    if k > first then
+      local before = list[k - 1]
+      local gap = text:sub(before.pos + #before.text, t.pos - 1)
+      if gap:find("[\n#]") then  -- a line break or a comment between the two tokens
+        gap = (OPEN[before.text] or CLOSE[t.text]) and "" or " "
+      end
+      parts[#parts + 1] = gap
+    end
+    parts[#parts + 1] = t.kind == "string" and t.text:gsub("%s*\n%s*", " ") or t.text
+  end
+  local out = table.concat(parts)
+  if #out > 120 then out = out:sub(1, 119) .. "\u{2026}" end
+  return out
 end
 
 -- Whether the code defines a top-level name check: def check(...), class check, check = ..., or an import as check.
@@ -122,14 +138,54 @@ function M.defines(code)
   return false
 end
 
--- The values of the call whose "(" is token open (a list of token lists) and its ")" token, or nil when the brackets do not close.
+local ASSIGN = {["="] = true, [":="] = true, ["+="] = true, ["-="] = true, ["*="] = true, ["/="] = true, ["//="] = true,
+  ["%="] = true, ["**="] = true, ["@="] = true, ["&="] = true, ["|="] = true, ["^="] = true, [">>="] = true, ["<<="] = true}
+local PARAMETER = {["("] = true, [","] = true, ["*"] = true, ["**"] = true, ["lambda"] = true}
+
+-- Whether code uses the name check for something of its own anywhere, also inside a function or a loop: what defines
+-- finds, def or class check, a parameter named check (of a def or a lambda), check as the variable of a for loop or
+-- a comprehension, `as check` (with, except, import), global check, or check = ... (also :=, += and the like).
+function M.binds(code)
+  if M.defines(code) then return true end
+  local list = tokens(code or "")
+  local depth, opened, loop, lambda = 0, {}, nil, nil
+  for k, t in ipairs(list) do
+    local before, after = list[k - 1], list[k + 1]
+    if t.text == "for" then
+      loop = depth  -- its variables follow, until in
+    elseif t.text == "in" and loop == depth then
+      loop = nil
+    elseif t.text == "lambda" then
+      lambda = depth  -- its parameters follow, until :
+    elseif t.text == ":" and lambda == depth then
+      lambda = nil
+    end
+    if OPEN[t.text] then
+      depth = depth + 1
+      opened[depth] = t.text == "(" and before and list[k - 2] and list[k - 2].text == "def"  -- a def's parameters
+    elseif CLOSE[t.text] then
+      opened[depth] = nil
+      depth = depth - 1
+    elseif t.kind == "name" and t.text == "check" then
+      local word = before and before.text
+      if word == "def" or word == "class" or word == "as" or word == "import" or word == "global" or word == "nonlocal"
+          or (loop and depth >= loop) or (after and ASSIGN[after.text] and (depth == 0 or after.text == ":="))
+          or (PARAMETER[word] and (opened[depth] or lambda == depth)) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- The values of the call whose "(" is token open (a list of token lists) and the index of its ")" token, or nil when the brackets do not close.
 local function arguments(list, open)
   local values, current, depth = {}, {}, 0
   for k = open + 1, #list do
     local t = list[k]
     if depth == 0 and t.text == ")" then
       if #current > 0 then values[#values + 1] = current end
-      return values, t
+      return values, k
     elseif depth == 0 and t.text == "," then
       values[#values + 1] = current
       current = {}
@@ -180,10 +236,10 @@ local function problemsOfCall(values)
 end
 
 -- The calls of check(...) in the tests that cannot run: {call = the text of the call, problem = what is wrong}.
--- Nothing when the tests define check themselves (then check is their own function).
+-- Nothing when the tests use the name check for something of their own (then a check(...) call may be theirs).
 function M.problems(tests)
   tests = tests or ""
-  if M.defines(tests) then return {} end
+  if M.binds(tests) then return {} end
   local list, found = tokens(tests), {}
   for k, t in ipairs(list) do
     local before, after = list[k - 1], list[k + 1]
@@ -192,7 +248,7 @@ function M.problems(tests)
       local values, close = arguments(list, k + 1)
       if values then
         for _, problem in ipairs(problemsOfCall(values)) do
-          found[#found + 1] = {call = oneLine(tests:sub(t.pos, close.pos)), problem = problem}
+          found[#found + 1] = {call = callText(tests, list, k, close), problem = problem}
         end
       end
     end

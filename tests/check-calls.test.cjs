@@ -13,7 +13,7 @@ const skip = spawnSync(quarto, ['--version']).error ? 'Quarto required' : false;
 const extension = path.join(__dirname, '..', '_extensions', 'py-exercise');
 const fixture = path.join(__dirname, 'fixtures', 'check-calls-probe.lua');
 
-// check-calls.lua on each text: [{problems: [{call, problem}], defines}].
+// check-calls.lua on each text: [{problems: [{call, problem}], defines, binds}].
 function probe(texts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-check-calls-'));
   try {
@@ -47,6 +47,10 @@ test('calls that run are accepted, whatever their values hold', { skip }, () => 
     'check(*pair)', 'check(**kw)', 'check(f(1), *rest)', 'check(lambda x, y: x, 2)',
     // Tests that define check themselves: theirs is called.
     'def check(a):\n    assert a\ncheck(1)',
+    // Tests that use the name check for something of their own: such a call may be theirs.
+    'def helper(check):\n    check(1)\nhelper(print)', 'for check in [print]:\n    check(1)', "with open('x') as check:\n    pass\ncheck(1)",
+    'lambda check: check(1)', '[check(1) for check in [print]]', 'def helper():\n    def check(x):\n        pass\n    check(1)',
+    'if True:\n    check = print\ncheck(1)', 'try:\n    pass\nexcept Exception as check:\n    check(1)',
   ];
   for (const [index, result] of probe(fine).entries()) assert.deepEqual(result.problems, [], fine[index]);
 });
@@ -65,6 +69,11 @@ test('each call that cannot run is named with what is wrong', { skip }, () => {
     ['check(f(1), 2) ; check(g(1))', [['check(g(1))', FEWER]]],
     ['for x in range(3):\n    check(\n        f(x),\n    )', [['check(f(x),)', FEWER]]],
     ['def helper(x):\n    return check(x)', [['check(x)', FEWER]]],
+    ['f = lambda: check(1)', [['check(1)', FEWER]]],
+    // The call as written, on one line and without its comments.
+    ['check(f(1),  # the value\n      )', [['check(f(1),)', FEWER]]],
+    ['check(f(1), 2, # the hint\n  0.1)', [['check(f(1), 2, 0.1)', number('0.1')]]],
+    ['check(f("#1"))', [['check(f("#1"))', FEWER]]],
     ['check(f(1), 2)\ncheck(f(2))\ncheck(f(3), 3, tolerance=1)', [['check(f(2))', FEWER], ['check(f(3), 3, tolerance=1)', keyword('tolerance')]]],
     // A long call is cut after 120 characters.
     ['check(f(1), ' + '0 + '.repeat(40) + '1, 7)', [['check(f(1), ' + '0 + '.repeat(26) + '0 +\u2026', number('7')]]],
@@ -97,6 +106,18 @@ function render(source, { format = 'html' } = {}) {
 }
 const fence = '```';
 const exercise = (label, code) => `${fence}{.py-exercise}\n#| label: ${label}\n${code}\n${fence}\n\n`;
+
+test('whether code uses the name check for something of its own anywhere', { skip }, () => {
+  const cases = [['def check(pw):\n    return len(pw) > 3', true], ['def helper(check):\n    pass', true], ['def helper(x, *, check=None):\n    pass', true],
+    ['async def helper(check):\n    pass', true], ['lambda check: 1', true], ['lambda x, check: 1', true], ['for i, check in pairs:\n    pass', true],
+    ['[1 for check in xs]', true], ['[1 for (i, check) in xs]', true], ['with open("x") as check:\n    pass', true], ['import helpers as check', true],
+    ['def f():\n    check = print', true], ['x = (check := 1)', true], ['def f():\n    global check', true], ['def f():\n    def check():\n        pass', true],
+    ['def helper(x):\n    return check(x)', false], ['f(check=True)', false], ['lambda: check(1)', false], ['lambda x=check: x', false],
+    ['for x in check(1):\n    pass', false], ['x = check == 2', false], ['class T(check):\n    pass', false], ['check(f(1), 2)', false],
+    ['s = "for check in x"  # as check', false]];
+  const results = probe(cases.map(([text]) => text));
+  for (const [index, [text, expected]] of cases.entries()) assert.equal(results[index].binds, expected, text);
+});
 
 test('the render stops and names every call of the page that cannot run, with its exercise', { skip }, () => {
   const page = exercise('first', 'def f(x):\n    pass\n## TESTS ##\ncheck(f(1), 1)\ncheck(f(1))\ncheck(f(1), 2, tolerance=0.1)')

@@ -343,7 +343,10 @@ other than `hint=` and `tol=`, more than three values, or a number as the third
 value (the place of the hint; write a tolerance as `tol=0.001`). This needs no
 Python on the machine that renders. A call whose values are given with `*` or
 `**`, or with a `lambda` among them, is not read here; the page reports it if it
-cannot run.
+cannot run. Nor are tests that use the name `check` for something of their own,
+such as a parameter (`def helper(check): ...`), a loop variable
+(`for check in ...`) or `with ... as check`: a `check(...)` call there may be
+theirs.
 
 ### Unusual tests: a plain `assert`
 
