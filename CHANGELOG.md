@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **PDF, Word, EPUB and other files no longer show the tests.** They printed the whole block: the options, the starter code, and the tests with the expected results and hints. Now they print the starter code only, or an empty block to write in. The tests are still read, so a mistake in `check(...)` stops these files as before.
+
+- A block whose first line is `## TESTS ##`, or whose marker is written with no-break spaces, no longer shows its tests as starter code. A block whose last line is `## TESTS ##` no longer shows that line in the starter code.
+
+- **Mistakes that showed the tests to students now stop the render**: a misspelt `## TESTS ##` line (`## TESTS`, `## TEST ##`, `### TESTS ###`), and an opening line such as `{py-exercise #first}`, which Quarto does not read as an exercise. The message says what to write.
+
+- An option that goes on over several `#|` lines gives a warning. The extra lines were shown as starter code, and the option had no value.
+
 - Tests with zero tolerance also compare extended precision NumPy numbers by their exact value.
 
 - Tests now catch missing array entries, different sizes of empty arrays and differences between large numbers. Messages distinguish long texts and different kinds of truth values. Teachers can include formulas in hints with dollar signs. A misspelt page option now gives a warning or stops a strict build.

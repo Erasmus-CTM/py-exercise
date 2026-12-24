@@ -44,7 +44,7 @@ local function fenceOpening(el)
   return '{'..table.concat(args,' ')..'}'
 end
 local function code(el)
-  if not quarto.doc.is_format('html') then return end
+  if not quarto.doc.is_format('html:js') then return end
   local opening
   -- The panel shows the opening the author wrote: `{.math-exercise}` / `{.py-exercise}` (dot form, with whatever else is on the fence
   -- line) or the older `{math-exercise}`. Only the exercises have a dot form; `{pyodide-python}` stays as the pyodide extension spells it.
@@ -64,7 +64,7 @@ local function code(el)
   return {el,panel('```'..opening..'\n'..el.text..'\n```',jsx and jsxSummary or summary)}
 end
 local function div(el)
-  if not quarto.doc.is_format('html') or not el.classes:includes('ai-feedback') then return end
+  if not quarto.doc.is_format('html:js') or not el.classes:includes('ai-feedback') then return end
   local source=pandoc.write(pandoc.Pandoc({el}),'markdown',{wrap_text='none'})
   return {el,panel(source,summary)}
 end

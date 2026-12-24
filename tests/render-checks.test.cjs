@@ -20,14 +20,19 @@ const WRONG_SUB = '## WRONG ##\ndef add(a, b):\n    return a - b\n';
 const WRONG_CONST = '## WRONG ##\ndef add(a, b):\n    return 3\n';
 const WRONG_PASSING = '## WRONG ##\ndef add(a, b):\n    return a + b + 0\n';
 
-function render(body, { env = {}, format = 'html' } = {}) {
+function render(body, { env = {}, format = 'html', file } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-checks-'));
   fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
   install(dir);
   fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: ' + format + '\nfilters: [py-exercise]\n---\n\n' + body);
   const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env: { ...renderEnv, ...env }, encoding: 'utf8', timeout: 120000 });
   const out = fs.readdirSync(dir).find(name => /^page\.(html|md)$/.test(name));
-  const output = out ? fs.readFileSync(path.join(dir, out), 'utf8') : '';
+  let output = out ? fs.readFileSync(path.join(dir, out), 'utf8') : '';
+  if (file && r.status === 0) {
+    output = /docx|epub/.test(file) ? spawnSync(python, ['-c', 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nsys.stdout.reconfigure(encoding="utf-8")\n'
+      + 'print("".join(z.read(n).decode("utf-8","replace") for n in z.namelist() if n.endswith(("xml","html"))))', path.join(dir, file)], { encoding: 'utf8' }).stdout
+      : fs.readFileSync(path.join(dir, file), 'utf8');
+  }
   fs.rmSync(dir, { recursive: true, force: true });
   return { ...r, output };
 }
@@ -176,9 +181,62 @@ test('exercises that import numpy are run when numpy is installed', { skip: skip
   assert.match(r.stderr, /fails test 1/);
 });
 
-test('other formats print the block without the hidden sections', { skip }, () => {
-  const r = render(block(STARTER + RIGHT + WRONG_SUB), { format: 'gfm' });
+test('other formats print the starter code only', { skip }, () => {
+  const secret = '#| task: SECRET\n#| forbidden-keywords: SECRET\n';
+  const tests = 'check(add(1, 2), 3, "SECRET")\n' + RIGHT + WRONG_SUB;
+  const first = (block('def add(a, b):\n    pass\n## TESTS ##\n' + tests, secret)).replace('{.py-exercise}', '{.py-exercise #first}');
+  const page = [first, block('x = 1\n##\u00a0Tests\u00a0##\n' + tests), block('## TESTS ##\n' + tests), block('y = 2\n## TESTS ##'), block('z = 3', secret),
+    block('w = 4\n## TESTS ##\n' + tests, secret).replace('{.py-exercise}', '{py-exercise}')].join('\n');
+  const r = render(page, { format: 'gfm' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.output, /assert add\(0, 0\) == 0/);
-  assert.doesNotMatch(r.output, /RIGHT|WRONG|return a \+ b|return a - b/);
+  assert.doesNotMatch(r.output, /SECRET|check|TESTS|Tests|RIGHT|WRONG|return|#\||label/);
+  assert.deepEqual([...r.output.matchAll(/``` python\n([^]*?)```/g)].map(m => m[1].trim()), ['def add(a, b):\n    pass', 'x = 1', '', 'y = 2', 'z = 3', 'w = 4']);
+});
+
+test('a page whose first line is ## TESTS ##, or has a no-break space in it, does not show the tests as starter code', { skip }, () => {
+  for (const code of ['## TESTS ##\nassert True\n', '##\u00a0TESTS\u00a0##\nassert True\n']) {
+    const r = render(block(code));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.output, /"starter":""/);
+    assert.match(r.output, /"tests":"assert True"/);
+  }
+});
+
+test('a misspelt tests marker or opening line stops the render instead of showing the tests', { skip }, () => {
+  for (const line of ['## TESTS', '## TEST ##', '### TESTS ###', '## TESTS: ##', '# TESTS']) {
+    const r = render(block('x = 1\n' + line + '\ncheck(1, 1, "SECRET")'), { format: 'gfm' });
+    assert.notEqual(r.status, 0, line);
+    assert.ok(r.stderr.includes('`' + line + '`'), r.stderr);
+  }
+  for (const opening of ['{py-exercise #first}', '{ py-exercise }', '{py-exercise .foo a="b"}']) {
+    const r = render(block('x = 1\n## TESTS ##\ncheck(1, 1, "SECRET")').replace('{.py-exercise}', opening), { format: 'gfm' });
+    assert.notEqual(r.status, 0, opening);
+    assert.match(r.stderr, /is not an exercise/);
+  }
+  const fine = render('Write `{py-exercise #first}` or not.\n\n' + block('# test\n# Tests the value of x\n## Test the function\nx = 1'), { format: 'gfm' });
+  assert.equal(fine.status, 0, fine.stderr);
+});
+
+test('an option over several lines is reported and is not starter code', { skip }, () => {
+  const body = block('x = 1\n## TESTS ##\ncheck(1, 1)', '#| task: >\n#|   SECRET text\n#|\n');
+  for (const format of ['gfm', 'html']) {
+    const r = render(body, { format });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /add: the line `#\|   SECRET text` is not/);
+    assert.doesNotMatch(r.output, /SECRET/);
+  }
+});
+
+test('a printed exercise can be linked to by its id', { skip }, () => {
+  const r = render(block('x = 1').replace('{.py-exercise}', '{.py-exercise #first}') + '\nSee [it](#first).\n', { format: 'typst', file: 'page.pdf' });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('no test is in a LaTeX, Word, EPUB or notebook file', { skip }, () => {
+  for (const [format, file] of [['latex', 'page.tex'], ['docx', 'page.docx'], ['epub', 'page.epub'], ['ipynb', 'page.ipynb']]) {
+    const r = render(block('def add(a, b):\n    pass  # STARTER\n## TESTS ##\ncheck(add(1, 2), 3, "SECRET")\n' + RIGHT, '#| task: SECRET\n'), { format, file });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.output, /STARTER/, format);
+    assert.doesNotMatch(r.output, /SECRET|TESTS/, format);
+  }
 });
