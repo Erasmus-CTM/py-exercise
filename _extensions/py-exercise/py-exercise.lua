@@ -157,15 +157,22 @@ local function sortedRules(values)
 end
 
 ----
--- Helper: parse #| key: value lines
+-- Helper: parse #| key: value lines. Any other `#|` line (a folded text, a list) is reported and left out of the code.
 ----
 local function parseBlockOptions(text)
   local opts  = {}
   local lines = {}
+  local lost  = {}
   for line in text:gmatch("([^\r\n]*)") do
     local k, v = line:match("^#|%s*(.-):%s*(.-)%s*$")
     if k and v then opts[k] = v
+    elseif line:match("^#|") then
+      if line:match("^#|%s*%S") then table.insert(lost, line) end
     else table.insert(lines, line) end
+  end
+  for _, line in ipairs(lost) do
+    quarto.log.warning("py-exercise: " .. (opts["label"] or "an exercise") .. ": the line `" .. line
+      .. "` is not `#| option: value` and is ignored. Write each option on one line.")
   end
   return table.concat(lines, "\n"), opts
 end
@@ -237,6 +244,14 @@ local function isTestsMarker(line)
   return line:match("^[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\r?$") ~= nil
 end
 
+-- A line that is meant as `## TESTS ##` but is not: `## TESTS`, `## TEST ##`, `### TESTS ###`, `# TESTS`. The code under it would be shown to
+-- learners. With a single `#`, only a word in capitals or a closing `#` counts, so that `# test` stays a comment (as for RIGHT and WRONG).
+local function looksLikeTestsMarker(line)
+  local hashes, typed, rest = plain(line):match("^%s*(#+)%s*(%a+)(.-)%s*$")
+  if not hashes or not typed:upper():match("^TESTS?$") or rest:match("[^#:%s]") then return false end
+  return #hashes > 1 or rest:find("#", 1, true) ~= nil or typed == typed:upper()
+end
+
 local function hasHiddenMarker(text)
   for line in (text .. "\n"):gmatch("(.-)\n") do
     if hiddenKind(line) then return true end
@@ -252,6 +267,12 @@ local function splitCode(code, where)
   end
   local starter, tests = table.concat(before, "\n"), table.concat(after, "\n")
   if not found then
+    for line in (code .. "\n"):gmatch("(.-)\n") do
+      if looksLikeTestsMarker(line) then
+        ctm.fail("py-exercise: " .. where .. ": the line `" .. trim(line) .. "` looks like the start of the tests, but that line is exactly `## TESTS ##`. "
+          .. "Without it, the tests are shown to learners. If it is a comment, reword it.")
+      end
+    end
     if hasHiddenMarker(code) then
       ctm.fail("py-exercise: " .. where .. ": `## RIGHT ##` and `## WRONG ##` go after `## TESTS ##`; this exercise has no `## TESTS ##` line.")
     end
@@ -464,7 +485,21 @@ local function isExerciseBlock(b)
   return b.classes:includes("py-exercise") or b.classes:includes("{py-exercise}")
 end
 
+-- An opening line with more than the older form allows, such as ```{py-exercise #first}, is no exercise for Quarto: the block would be printed with
+-- its tests. Quarto reads some of these as a code block with that text as its class, others as inline code.
+local function stopOnOpening(opening)
+  if opening ~= "{py-exercise}" and opening:match("^{%s*%.?py%-exercise%f[^%w%-]") then
+    ctm.fail("py-exercise: the opening line `" .. opening .. "` is not an exercise, and the block would be shown with its tests. "
+      .. "Write `{.py-exercise}`; an id, other classes and attributes go after it: `{.py-exercise #my-id .my-class key=\"value\"}`.")
+  end
+end
+
+local function Code(el)
+  if el.text:find("#|", 1, true) or el.text:find("## TESTS ##", 1, true) then stopOnOpening(el.text:match("^{[^}]*}") or "") end
+end
+
 local function CodeBlock(el)
+  for _, class in ipairs(el.classes) do stopOnOpening(class) end
   if not isExerciseBlock(el) then return el end
   if not onPage() then
     -- Other formats print the starter code, or an empty block to write in. The options, the tests and the answers stay out.
@@ -472,7 +507,9 @@ local function CodeBlock(el)
     -- the same placement and check(...) checks as for HTML
     local starter, tests = splitCode(code, options["label"] or "an exercise")
     readCheckCalls(options["label"] or "an exercise", tests, checkCalls.defines(starter))
-    return pandoc.CodeBlock(starter ~= "" and starter or ("\n"):rep(4), pandoc.Attr(el.identifier, {"python"}))
+    local block = pandoc.CodeBlock(starter ~= "" and starter or ("\n"):rep(4), pandoc.Attr("", {"python"}))
+    -- The id goes on a Div: Typst has no link target for a code block.
+    return el.identifier ~= "" and pandoc.Div({block}, pandoc.Attr(el.identifier)) or block
   end
 
   ensureExerciseSetup()
@@ -620,7 +657,7 @@ return {
       end
       return doc
     end },
-  { CodeBlock = CodeBlock },
+  { CodeBlock = CodeBlock, Code = Code },
   { Pandoc = function(doc)
       stopOnCheckCalls()  -- in every format, before any answer is run
       if not onPage() then return doc end

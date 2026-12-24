@@ -202,6 +202,36 @@ test('a page whose first line is ## TESTS ##, or has a no-break space in it, doe
   }
 });
 
+test('a misspelt tests marker or opening line stops the render instead of showing the tests', { skip }, () => {
+  for (const line of ['## TESTS', '## TEST ##', '### TESTS ###', '## TESTS: ##', '# TESTS']) {
+    const r = render(block('x = 1\n' + line + '\ncheck(1, 1, "SECRET")'), { format: 'gfm' });
+    assert.notEqual(r.status, 0, line);
+    assert.ok(r.stderr.includes('`' + line + '`'), r.stderr);
+  }
+  for (const opening of ['{py-exercise #first}', '{ py-exercise }', '{py-exercise .foo a="b"}']) {
+    const r = render(block('x = 1\n## TESTS ##\ncheck(1, 1, "SECRET")').replace('{.py-exercise}', opening), { format: 'gfm' });
+    assert.notEqual(r.status, 0, opening);
+    assert.match(r.stderr, /is not an exercise/);
+  }
+  const fine = render('Write `{py-exercise #first}` or not.\n\n' + block('# test\n# Tests the value of x\n## Test the function\nx = 1'), { format: 'gfm' });
+  assert.equal(fine.status, 0, fine.stderr);
+});
+
+test('an option over several lines is reported and is not starter code', { skip }, () => {
+  const body = block('x = 1\n## TESTS ##\ncheck(1, 1)', '#| task: >\n#|   SECRET text\n#|\n');
+  for (const format of ['gfm', 'html']) {
+    const r = render(body, { format });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /add: the line `#\|   SECRET text` is not/);
+    assert.doesNotMatch(r.output, /SECRET/);
+  }
+});
+
+test('a printed exercise can be linked to by its id', { skip }, () => {
+  const r = render(block('x = 1').replace('{.py-exercise}', '{.py-exercise #first}') + '\nSee [it](#first).\n', { format: 'typst', file: 'page.pdf' });
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test('no test is in a LaTeX, Word, EPUB or notebook file', { skip }, () => {
   for (const [format, file] of [['latex', 'page.tex'], ['docx', 'page.docx'], ['epub', 'page.epub'], ['ipynb', 'page.ipynb']]) {
     const r = render(block('def add(a, b):\n    pass  # STARTER\n## TESTS ##\ncheck(add(1, 2), 3, "SECRET")\n' + RIGHT, '#| task: SECRET\n'), { format, file });

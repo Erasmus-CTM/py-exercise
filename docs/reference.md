@@ -37,8 +37,13 @@ each `check(result, expected value, hint)` line is one test ([Writing tests](#wr
 
 Give every option in a `#|` line at the top of the block. Anything else on the opening line
 (an `#id`, other classes, `key=value`) is ignored: it sets no option and gives the exercise no
-anchor. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8; see
-[installation](installation.md) for newer Quarto.
+anchor on the web page. For a link to an exercise, put `::: {#my-exercise}` above the block and
+`:::` below it. The older opening ```` ```{py-exercise} ```` still works on Quarto 1.8, but only
+without anything else on the line; see [installation](installation.md) for newer Quarto.
+
+Each option is one line. An option that goes on over several `#|` lines gives a warning. A line
+that looks like `## TESTS ##` but is spelled differently (`## TESTS`, `## TEST ##`) stops the
+render, because the tests below it would be shown to the student.
 
 ---
 
@@ -169,7 +174,7 @@ new language is added there with all its texts; see ctm-libs'
 
 A format without the page's scripts (PDF, Word, EPUB, Markdown, a notebook)
 prints the starter code only, or an empty block to write in when there is none.
-The options, the tests and the checked model answers are left out. The `task`
+The block's options, the tests and the checked model answers are left out. The `task`
 option is for the AI and is not printed either, so write the assignment above
 the block, as for the web page.
 
