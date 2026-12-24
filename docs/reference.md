@@ -165,6 +165,16 @@ new language is added there with all its texts; see ctm-libs'
 
 ---
 
+## PDF, Word and other files
+
+A format without the page's scripts (PDF, Word, EPUB, Markdown, a notebook)
+prints the starter code only, or an empty block to write in when there is none.
+The options, the tests and the checked model answers are left out. The `task`
+option is for the AI and is not printed either, so write the assignment above
+the block, as for the web page.
+
+---
+
 ## Rule Checking
 
 If a student uses a forbidden construct, the code is **not executed** and an

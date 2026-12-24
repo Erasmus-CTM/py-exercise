@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **PDF, Word, EPUB and other files no longer show the tests.** They printed the whole block: the options, the starter code, and the tests with the expected results and hints. Now they print the starter code only, or an empty block to write in. The tests are still read, so a mistake in `check(...)` stops these files as before. An id on the first line of a block can be linked to.
+
+- A block whose first line is `## TESTS ##`, or whose marker is written with no-break spaces, no longer shows its tests as starter code.
+
 - Tests with zero tolerance also compare extended precision NumPy numbers by their exact value.
 
 - Tests now catch missing array entries, different sizes of empty arrays and differences between large numbers. Messages distinguish long texts and different kinds of truth values. Teachers can include formulas in hints with dollar signs. A misspelt page option now gives a warning or stops a strict build.

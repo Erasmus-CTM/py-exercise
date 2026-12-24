@@ -6,6 +6,8 @@
 -- ctm.python, the page's list of Python packages, level 4, and the texts of
 -- check(...) without a hint, msgCheckValue, msgCheckNone and msgCheckShape, level 5).
 local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 5})
+-- A web page or slides, where the scripts run. Every other format prints the starter code.
+local function onPage() return quarto.doc.is_format("html:js") end
 -- The check(...) calls of the tests, read at render time (check-calls.lua).
 local checkCalls = dofile(quarto.utils.resolve_path("check-calls.lua"))
 
@@ -243,9 +245,13 @@ local function hasHiddenMarker(text)
 end
 
 local function splitCode(code, where)
-  local starter, tests =
-    code:match("^(.-)\n[ \t]*##[ \t]*[Tt][Ee][Ss][Tt][Ss][ \t]*##[ \t]*\n(.-)$")
-  if not starter then
+  local before, after, found = {}, {}, false
+  for line in (code .. "\n"):gmatch("(.-)\n") do
+    if not found and isTestsMarker(line) then found = true
+    else table.insert(found and after or before, line) end
+  end
+  local starter, tests = table.concat(before, "\n"), table.concat(after, "\n")
+  if not found then
     if hasHiddenMarker(code) then
       ctm.fail("py-exercise: " .. where .. ": `## RIGHT ##` and `## WRONG ##` go after `## TESTS ##`; this exercise has no `## TESTS ##` line.")
     end
@@ -432,7 +438,7 @@ end
 -- across _quarto.yml, profiles, _metadata.yml and the front matter.
 ----
 local function Meta(meta)
-  if not quarto.doc.is_format("html") then return meta end
+  if not onPage() then return meta end
   ctm.settings.load(meta)
   ctm.settings.declare("py-exercise", {"feedback", "forbidden-imports", "forbidden-keywords", "show-test-hints", "submission", "submission-key"})
   lang = ctm.locale.resolve("py-exercise")
@@ -460,14 +466,13 @@ end
 
 local function CodeBlock(el)
   if not isExerciseBlock(el) then return el end
-  if not quarto.doc.is_format("html") then
-    -- Other formats print the block as it is, but never a model answer or a typical mistake.
+  if not onPage() then
+    -- Other formats print the starter code, or an empty block to write in. The options, the tests and the answers stay out.
     local code, options = parseBlockOptions(el.text)
     -- the same placement and check(...) checks as for HTML
     local starter, tests = splitCode(code, options["label"] or "an exercise")
     readCheckCalls(options["label"] or "an exercise", tests, checkCalls.defines(starter))
-    el.text = visibleText(el.text)
-    return el
+    return pandoc.CodeBlock(starter ~= "" and starter or ("\n"):rep(4), pandoc.Attr(el.identifier, {"python"}))
   end
 
   ensureExerciseSetup()
@@ -575,7 +580,7 @@ end
 
 return {
   { Pandoc = function(doc)
-      if not quarto.doc.is_format("html") then return doc end
+      if not onPage() then return doc end
       local exercises = false
       doc.blocks:walk({CodeBlock = function(b)
         if isExerciseBlock(b) then exercises = true end
@@ -586,14 +591,14 @@ return {
     end },
   { Meta = Meta },
   { Pandoc = function(doc)
-      if not quarto.doc.is_format("html") then return doc end
+      if not onPage() then return doc end
       if ctm.progress and ctm.progress.prepare then return ctm.progress.prepare(doc) end
       return doc
     end },
   -- A page that uses JSXGraph without the extension stops here; then decide
   -- whether AI feedback is needed, before callouts are marked for it.
   { Pandoc = function(doc)
-      if not quarto.doc.is_format("html") then return doc end
+      if not onPage() then return doc end
       ctm.deps.requireUsed(doc, "py-exercise")
       local exercises = false
       doc.blocks:walk({CodeBlock = function(b) if isExerciseBlock(b) then exercises = true end end})
@@ -604,13 +609,13 @@ return {
       return doc
     end },
   { Callout = function(c)
-      if needFeedback and quarto.doc.is_format("html") then
+      if needFeedback and onPage() then
         return ctm.feedback.markCallout(c)
       end
       return c
     end },
   { Pandoc = function(doc)
-      if needFeedback and quarto.doc.is_format("html") then
+      if needFeedback and onPage() then
         return ctm.feedback.prepare(doc)
       end
       return doc
@@ -618,12 +623,12 @@ return {
   { CodeBlock = CodeBlock },
   { Pandoc = function(doc)
       stopOnCheckCalls()  -- in every format, before any answer is run
-      if not quarto.doc.is_format("html") then return doc end
+      if not onPage() then return doc end
       runRenderChecks()
       return doc
     end },
   { Pandoc = function(doc)
-      if not quarto.doc.is_format("html") then return doc end
+      if not onPage() then return doc end
       return ctm.ui.finalize(doc)
     end },
 }
