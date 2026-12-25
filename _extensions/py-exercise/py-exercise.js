@@ -1280,7 +1280,7 @@
     }, editorFailed);
 
     var running = false;
-    async function runCheck() {
+    async function runCheck(event) {
       // Shift+Enter bypasses the disabled button; never queue duplicates.
       if (!editor || running) return;
       running = true;
@@ -1293,12 +1293,13 @@
       // `py-exercise: stop-after:` / `ctm-assessment: stop-after:` (default 20 s).
       var runtime = globalThis.MathExerciseRuntime;
       var attempt = activeAttempt = {stopped: false, py: null, packages: exercisePackages(exerciseData.id)}, cancelSlow = function () {};
+      // Remember keyboard activation before disabling Check drops focus. Editor shortcuts keep their own focus.
+      var restoreFocus = event?.detail === 0 && document.activeElement === checkBtn;
       checkBtn.disabled = true;
       resetBtn.disabled = true;
 
       var studentCode = editor.getValue();
       var checkedRevision = editRevision;
-      var restoreFocus = false;
 
       try {
         // The clock starts once Python and the packages are loaded: on a slow
@@ -1422,7 +1423,7 @@
         activeAttempt = null;
         running = false;
         checkBtn.disabled = false;
-        if (restoreFocus && document.activeElement === document.body) checkBtn.focus();
+        if (restoreFocus && document.activeElement === document.body) checkBtn.focus({preventScroll: true});
         resetBtn.disabled = false;
       }
     }

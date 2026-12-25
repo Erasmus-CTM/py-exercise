@@ -98,6 +98,23 @@ async function until(predicate, ms = 3000) {
   throw new Error('timeout');
 }
 
+test('Check restores keyboard focus unless the student moved on', async t => {
+  const {w, dom, editors} = page(exercises());
+  t.after(() => dom.window.close());
+  w.eval(source);
+  await until(() => editors.length === 2);
+  const [check, other] = w.document.querySelectorAll('.py-exercise-check');
+  for (const move of [false, true]) {
+    check.focus();
+    check.click();
+    assert.ok(check.disabled);
+    w.document.body.tabIndex = -1;
+    (move ? other : w.document.body).focus(); // jsdom leaves a disabled button focused
+    await until(() => !check.disabled);
+    assert.equal(w.document.activeElement, move ? other : check);
+  }
+});
+
 test('each editor is named with the page language and the exercise label', async t => {
   const {w, dom, editors} = page(exercises());
   t.after(() => dom.window.close());
