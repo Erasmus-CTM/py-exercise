@@ -172,6 +172,8 @@ new language is added there with all its texts; see ctm-libs'
 
 ## PDF, Word and other files
 
+Misspelt settings and block options give the same warnings in printed files as on the web page. `ctm-assessment: strict: true` stops the build on a warning.
+
 A format without the page's scripts (PDF, Word, EPUB, Markdown, a notebook)
 prints the starter code only, or an empty block to write in when there is none.
 The block's options, the tests and the checked model answers are left out. The `task`

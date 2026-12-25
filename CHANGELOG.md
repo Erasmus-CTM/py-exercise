@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Printed Python exercises warn about misspelled options and settings, and `strict: true` makes those warnings stop the build. Dates on restored results follow the page language.
+
 - **PDF, Word, EPUB and other files no longer show the tests.** They printed the whole block: the options, the starter code, and the tests with the expected results and hints. Now they print the starter code only, or an empty block to write in. The tests are still read, so a mistake in `check(...)` stops these files as before.
 
 - A block whose first line is `## TESTS ##`, or whose marker is written with no-break spaces, no longer shows its tests as starter code. A block whose last line is `## TESTS ##` no longer shows that line in the starter code.

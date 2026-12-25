@@ -1231,7 +1231,8 @@
             previousResult.style.opacity = '0.65';
             var statusText = {correct: StoreText.statusCorrect, partial: StoreText.statusPartial,
               wrong: StoreText.statusWrong, invalid: StoreText.statusInvalid}[last.status] || last.status;
-            var date = last.at ? new Date(last.at).toLocaleDateString(submissionConfig.lang || 'en') : '';
+            var locale = submissionConfig.lang || 'en';
+            var date = last.at ? new Date(last.at).toLocaleDateString(locale === 'nn' ? ['nn', 'nb'] : locale) : '';
             previousResult.textContent = StoreText.lastChecked(date, statusText,
               typeof last.score === 'number' ? Math.round(last.score * 100) : 0) +
               (restored.outdated ? ' — ' + StoreText.outdated : '');

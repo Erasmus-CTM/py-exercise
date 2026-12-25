@@ -5,7 +5,7 @@
 -- ctm-libs is older than interface level 5 (ctm.ui.exercise is level 3,
 -- ctm.python, the page's list of Python packages, level 4, and the texts of
 -- check(...) without a hint, msgCheckValue, msgCheckNone and msgCheckShape, level 5).
-local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 5})
+local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("py-exercise", {api = 7})
 -- A web page or slides, where the scripts run. Every other format prints the starter code.
 local function onPage() return quarto.doc.is_format("html:js") end
 -- The check(...) calls of the tests, read at render time (check-calls.lua).
@@ -459,9 +459,9 @@ end
 -- across _quarto.yml, profiles, _metadata.yml and the front matter.
 ----
 local function Meta(meta)
-  if not onPage() then return meta end
   ctm.settings.load(meta)
   ctm.settings.declare("py-exercise", {"feedback", "forbidden-imports", "forbidden-keywords", "show-test-hints", "submission", "submission-key"})
+  if not onPage() then return meta end
   lang = ctm.locale.resolve("py-exercise")
   -- `py-exercise: stop-after`, `ctm-assessment: stop-after`, 20 seconds.
   stopAfter = ctm.runtime.stopAfter("py-exercise")
@@ -504,6 +504,7 @@ local function CodeBlock(el)
   if not onPage() then
     -- Other formats print the starter code, or an empty block to write in. The options, the tests and the answers stay out.
     local code, options = parseBlockOptions(el.text)
+    warnUnknownOptions(options, options["label"] or "an exercise without a label")
     -- the same placement and check(...) checks as for HTML
     local starter, tests = splitCode(code, options["label"] or "an exercise")
     readCheckCalls(options["label"] or "an exercise", tests, checkCalls.defines(starter))
