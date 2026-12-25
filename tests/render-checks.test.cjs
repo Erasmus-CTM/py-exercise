@@ -20,11 +20,11 @@ const WRONG_SUB = '## WRONG ##\ndef add(a, b):\n    return a - b\n';
 const WRONG_CONST = '## WRONG ##\ndef add(a, b):\n    return 3\n';
 const WRONG_PASSING = '## WRONG ##\ndef add(a, b):\n    return a + b + 0\n';
 
-function render(body, { env = {}, format = 'html', file } = {}) {
+function render(body, { env = {}, format = 'html', file, metadata = '', filters = 'py-exercise' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-exercise-checks-'));
   fs.cpSync(path.join(__dirname, '../_extensions/py-exercise'), path.join(dir, '_extensions/py-exercise'), { recursive: true });
   install(dir);
-  fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: ' + format + '\nfilters: [py-exercise]\n---\n\n' + body);
+  fs.writeFileSync(path.join(dir, 'page.qmd'), '---\nformat: ' + format + '\nfilters: [' + filters + ']\n' + metadata + '---\n\n' + body);
   const r = spawnSync(quarto, ['render', 'page.qmd'], { cwd: dir, env: { ...renderEnv, ...env }, encoding: 'utf8', timeout: 120000 });
   const out = fs.readdirSync(dir).find(name => /^page\.(html|md)$/.test(name));
   let output = out ? fs.readFileSync(path.join(dir, out), 'utf8') : '';
@@ -36,6 +36,20 @@ function render(body, { env = {}, format = 'html', file } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   return { ...r, output };
 }
+
+test('print reports misspelt settings and block options and enforces strict mode', {skip}, () => {
+  const metadata = 'py-exercise:\n  show-tset-hints: true\n';
+  const body = block(STARTER, '#| shwo-test-hints: true\n');
+  const ordinary = render(body, {format: 'gfm', metadata});
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  assert.match(ordinary.stderr, /unknown option show-tset-hints/);
+  assert.match(ordinary.stderr, /shwo-test-hints.*not an option/);
+  const strict = render(body, {format: 'docx', metadata: metadata + 'ctm-assessment: {strict: true}\n',
+    filters: 'py-exercise, _extensions/ctm-libs/ctm-libs-end.lua'});
+  assert.notEqual(strict.status, 0, strict.stderr);
+  assert.match(strict.stderr, /strict: true stops the render/);
+  assert.match(strict.stderr, /gave 2 warnings/);
+});
 
 test('an exercise whose model answer passes and whose mistakes fail renders, and the sections are not in the page', { skip }, () => {
   const r = render(block(STARTER + RIGHT + WRONG_SUB + WRONG_CONST));

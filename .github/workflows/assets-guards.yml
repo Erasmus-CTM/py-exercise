@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  # The fixed ctm-libs commit the asset guards run against (ctm-libs main on 20 December 2026 after the
-  # check() texts, interface level 5). It is moved deliberately; the other workflows follow ctm-libs main.
-  ASSETS_LIB_REF: 597299513fe1d289bb41f37177a59304a76881ad
+  # The fixed ctm-libs commit the asset guards run against, with settings in printed files (interface level 7).
+  # It is moved deliberately; the other workflows follow ctm-libs main.
+  ASSETS_LIB_REF: 22beaea7267560a9477ec88cd042ba27ff7c6dc2
 
 jobs:
   guards:

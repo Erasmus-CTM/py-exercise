@@ -631,6 +631,19 @@ test('Copy answer is available with saving off and copies current code without r
   dom.window.close();
 });
 
+test('a saved date follows the Nynorsk page language', async t => {
+  const {w, dom, editors} = page(exercises().slice(0, 1));
+  t.after(() => dom.window.close());
+  w.__pyExerciseConfig.lang = 'nn';
+  w.exerciseWorker = Promise.resolve(fakeInterpreter());
+  const at = '2026-03-04T12:00:00';
+  const calls = observeStore(w, {state: 'restored', record: {inputs: {code: 'saved answer'}, result: {at, status: 'correct'}}});
+  w.eval(source);
+  await until(() => editors.length === 1 && calls.options);
+  const result = w.document.querySelector('.py-exercise-saved-result');
+  assert.ok(result.textContent.includes(new Date(at).toLocaleDateString('nb')), result.textContent);
+});
+
 test('forget discards saved offers and gray results without changing live editor or output', async () => {
   for (const state of ['restored', 'changed', 'withdrawn']) {
     const {w, dom, editors} = page(exercises().slice(0, 1));
